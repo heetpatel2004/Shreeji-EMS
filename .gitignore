@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-ssr/
+
+# Environment variables & secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Local archives / temp artifacts
+*.rar
+*.zip
+*.tar.gz
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Test & Playwright outputs
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Supabase local temp
+supabase/.branches/
+supabase/.temp/

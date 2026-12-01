@@ -1,0 +1,12 @@
+dist/
+coverage/
+node_modules/
+playwright-report/
+test-results/
+package-lock.json
+docs/01_PRD.md
+docs/02_TRD.md
+docs/03_MICROPHASES.md
+01_PRD.md
+02_TRD.md
+03_MICROPHASES.md

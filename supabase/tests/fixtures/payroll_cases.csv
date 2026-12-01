@@ -1,0 +1,7 @@
+case_id,category,rate_or_segments,scheduled_days,payable_days,outstanding_advance,expected_gross,expected_recovery,expected_net,expected_carry_forward,notes
+AT04_A,monthly,"26000.00",26,24.0,5000.00,24000.00,5000.00,19000.00,0.00,Monthly 26k 24/26 payable
+AT04_B,daily,"600.00",26,20.0,2000.00,12000.00,2000.00,10000.00,0.00,Daily 600 x 20 days
+AT04_C,monthly,"26000.00 (join day 11)",26,16.0,0.00,16000.00,0.00,16000.00,0.00,Mid-month join 16/26
+AT04_D,monthly,"20000x10 + 24000x12",26,22.0,0.00,18769.23,0.00,18769.23,0.00,Rate change rounded once at end
+AT04_E,daily,"500.00 (10P+4H)",26,12.0,0.00,6000.00,0.00,6000.00,0.00,Half-day daily 10P + 4H
+AT04_F,daily,"300.00 (10P)",26,10.0,5000.00,3000.00,3000.00,0.00,2000.00,Recovery capped at gross

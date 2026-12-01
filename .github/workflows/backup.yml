@@ -1,0 +1,26 @@
+name: Nightly Off-Host Encrypted Backup
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 02:00 IST
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client and age
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client age
+
+      - name: Dump and encrypt database
+        env:
+          DATABASE_URL: ${{ secrets.PROD_READONLY_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          STAMP=$(date -u +%Y%m%d_%H%M%SZ)
+          pg_dump --format=custom --no-owner --no-acl "$DATABASE_URL" -f "shreeji_ems_${STAMP}.dump"
+          age -r "$AGE_RECIPIENT" -o "shreeji_ems_${STAMP}.dump.age" "shreeji_ems_${STAMP}.dump"
+          shred -u "shreeji_ems_${STAMP}.dump"
+          ls -lh "shreeji_ems_${STAMP}.dump.age"
