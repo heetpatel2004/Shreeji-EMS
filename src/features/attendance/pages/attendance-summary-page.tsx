@@ -23,6 +23,22 @@ function monthStart(dateStr: string): string {
   return `${dateStr.slice(0, 7)}-01`;
 }
 
+function weekStart(dateStr: string): string {
+  const [y = 2026, m = 1, d = 1] = dateStr.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  const dayOfWeek = utc.getUTCDay(); // 0=Sun, 1=Mon
+  const diffToMon = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+  utc.setUTCDate(utc.getUTCDate() - diffToMon);
+  return `${utc.getUTCFullYear()}-${String(utc.getUTCMonth() + 1).padStart(2, '0')}-${String(utc.getUTCDate()).padStart(2, '0')}`;
+}
+
+function quarterStart(dateStr: string): string {
+  const year = dateStr.slice(0, 4);
+  const month = Number(dateStr.slice(5, 7));
+  const qStartMonth = Math.floor((month - 1) / 3) * 3 + 1;
+  return `${year}-${String(qStartMonth).padStart(2, '0')}-01`;
+}
+
 export function AttendanceSummaryPage() {
   const today = todayInBusinessTZ();
   const [preset, setPreset] = useState<'day' | 'week' | 'month' | 'quarter' | 'year' | 'custom'>(
@@ -37,8 +53,14 @@ export function AttendanceSummaryPage() {
     if (next === 'day') {
       setStartDate(today);
       setEndDate(today);
+    } else if (next === 'week') {
+      setStartDate(weekStart(today));
+      setEndDate(today);
     } else if (next === 'month') {
       setStartDate(monthStart(today));
+      setEndDate(today);
+    } else if (next === 'quarter') {
+      setStartDate(quarterStart(today));
       setEndDate(today);
     } else if (next === 'year') {
       setStartDate(`${today.slice(0, 4)}-01-01`);

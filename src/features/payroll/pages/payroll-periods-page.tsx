@@ -161,6 +161,12 @@ export function PayrollPeriodsPage() {
             />
             <DatePicker label="Period Start (IST)" value={startDate} onChange={setStartDate} />
             <DatePicker label="Period End (IST)" value={endDate} onChange={setEndDate} />
+            {endDate > today ? (
+              <p className="rounded-[var(--radius-input)] border border-warning/30 bg-warning-soft px-3 py-2 text-[12px] text-warning">
+                End date is in the future. Payroll cannot be marked reviewed or finalized until all
+                scheduled working days through {formatDate(endDate)} are marked.
+              </p>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>

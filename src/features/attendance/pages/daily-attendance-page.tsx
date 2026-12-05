@@ -51,6 +51,18 @@ export function DailyAttendancePage() {
   const [drafts, setDrafts] = useState<DraftMap>({});
   const [focusedIndex, setFocusedIndex] = useState(0);
 
+  const paramDate = searchParams.get('date');
+  useEffect(() => {
+    if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) && paramDate !== workDate) {
+      const t = window.setTimeout(() => {
+        setWorkDate(paramDate);
+        setDrafts({});
+      }, 0);
+      return () => window.clearTimeout(t);
+    }
+    return undefined;
+  }, [paramDate, workDate]);
+
   const [holidayConfirmOpen, setHolidayConfirmOpen] = useState(false);
   const [holidayReason, setHolidayReason] = useState('');
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
@@ -140,6 +152,11 @@ export function DailyAttendancePage() {
         tone: 'success',
       });
       void queryClient.invalidateQueries({ queryKey: ['attendance-grid', workDate] });
+      void queryClient.invalidateQueries({ queryKey: ['attendance-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-timeline'] });
     },
     onError: (err) => {
       const msg = err instanceof Error ? err.message : 'Unable to save attendance.';

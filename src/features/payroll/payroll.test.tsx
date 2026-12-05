@@ -85,3 +85,157 @@ describe('PayrollDetailPage', () => {
     expect(screen.getByText(/Net: ₹19,000\.00/)).toBeInTheDocument();
   });
 });
+
+describe('PayrollDetailPage workflow and date fixes', () => {
+  it('shows inline blocking details, updates dates via Edit Dates, marks reviewed, and passes revision-scoped idempotency key', async () => {
+    vi.restoreAllMocks();
+    const authSpy = vi.spyOn(authCtx, 'useAuth').mockReturnValue({
+      status: 'authenticated',
+      user: null,
+      error: null,
+      permissions: new Set([
+        'payroll.read',
+        'payroll.prepare',
+        'payroll.approve',
+        'payment.record',
+        'salary.view',
+      ]),
+      hasPerm: () => true,
+      refreshProfile: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    let currentStatus: 'draft' | 'reviewed' = 'draft';
+    let currentVersion = 1;
+    let currentEndDate = '2099-12-31';
+
+    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockImplementation((fn) => {
+      if (fn === 'payroll_register') {
+        return Promise.resolve({
+          period: {
+            id: 'p1',
+            label: '2026-12',
+            period_start: '2026-12-01',
+            period_end: currentEndDate,
+            status: currentStatus,
+            calendar_version: 1,
+            row_version: currentVersion,
+          },
+          rows: [
+            {
+              payroll_item_id: 'pi1',
+              employee_id: 'e1',
+              employee_code: 'EMP-0001',
+              full_name: 'Rakesh Thakor',
+              current_revision: 1,
+              status: 'calculated',
+              category: 'monthly',
+              scheduled_days: 27,
+              payable_days: '2.00',
+              gross: '4166.67',
+              recovery: '150.00',
+              net: '4016.67',
+              paid_amount: '0.00',
+              outstanding_amount: '4016.67',
+              blocking_issues: currentStatus === 'draft' ? ['24 unmarked scheduled day(s)'] : [],
+              warnings: [],
+            },
+          ],
+          totals: {
+            gross: '4166.67',
+            recovery: '150.00',
+            net: '4016.67',
+            paid_amount: '0.00',
+            outstanding_amount: '4016.67',
+          },
+        });
+      }
+      if (fn === 'preflight_check') {
+        return Promise.resolve({
+          period_id: 'p1',
+          blocking_count: currentStatus === 'draft' ? 1 : 0,
+          warning_count: 0,
+          issues:
+            currentStatus === 'draft'
+              ? [
+                  {
+                    type: 'missing_attendance',
+                    severity: 'blocking',
+                    message: 'Rakesh Thakor (EMP-0001) missing attendance on 2026-12-05',
+                    link: '/attendance/daily?date=2026-12-05',
+                  },
+                ]
+              : [],
+        });
+      }
+      if (fn === 'update_payroll_period') {
+        currentEndDate = '2026-12-04';
+        currentVersion = 2;
+        return Promise.resolve({ id: 'p1', end_date: currentEndDate, row_version: currentVersion });
+      }
+      if (fn === 'mark_reviewed') {
+        currentStatus = 'reviewed';
+        return Promise.resolve({ id: 'p1', status: 'reviewed' });
+      }
+      if (fn === 'finalize_payroll') {
+        return Promise.resolve({ id: 'p1', status: 'finalized' });
+      }
+      return Promise.resolve({});
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/payroll/p1']}>
+            <ToastProvider>
+              <Routes>
+                <Route path="/payroll/:id" element={<PayrollDetailPage />} />
+              </Routes>
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('24 unmarked scheduled day(s)')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Edit Dates/i }));
+      const saveDatesBtn = await screen.findByRole('button', { name: /Save/i });
+      fireEvent.click(saveDatesBtn);
+
+      await waitFor(() => {
+        const editCall = rpcSpy.mock.calls.find(([fn]) => fn === 'update_payroll_period');
+        expect(editCall).toBeDefined();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Mark Reviewed/i }));
+      await waitFor(() => {
+        expect(rpcSpy).toHaveBeenCalledWith('mark_reviewed', { p_period_id: 'p1' });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Finalize Payroll/i })).toBeEnabled();
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Finalize Payroll/i }));
+      const dialog = await screen.findByRole('dialog');
+      const confirmBtn = Array.from(dialog.querySelectorAll('button')).find(
+        (b) => !/Cancel/i.test(b.textContent ?? ''),
+      );
+      expect(confirmBtn).toBeDefined();
+      fireEvent.click(confirmBtn as HTMLButtonElement);
+
+      await waitFor(() => {
+        const finCall = rpcSpy.mock.calls.find(([fn]) => fn === 'finalize_payroll');
+        expect(finCall?.[1]).toMatchObject({
+          p_period_id: 'p1',
+          p_idempotency_key: 'fin:p1:r1:v2',
+        });
+      });
+    } finally {
+      authSpy.mockRestore();
+      rpcSpy.mockRestore();
+    }
+  });
+});

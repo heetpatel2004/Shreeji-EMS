@@ -1,5 +1,5 @@
-import { ArrowLeft, Calendar, Edit3, FileText, Plus, UserX } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeft, Edit3, FileText, Plus, UserX } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import {
@@ -31,6 +31,13 @@ import {
   useToast,
   type DataTableColumn,
 } from '@/components/ui';
+import {
+  EmployeeAdvancesTab,
+  EmployeeAttendanceTab,
+  EmployeeDocumentsTab,
+  EmployeePayrollTab,
+  EmployeeTimelineTab,
+} from '@/features/employees/components/employee-profile-tabs';
 import type {
   CompensationCategory,
   CompensationSegment,
@@ -39,6 +46,7 @@ import type {
 import { callApiRpc } from '@/lib/api-rpc';
 import { todayInBusinessTZ } from '@/lib/dates';
 import { formatDate, formatINR } from '@/lib/format';
+import { getSupabaseClient } from '@/lib/supabase';
 
 export function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -56,11 +64,38 @@ export function EmployeeDetailPage() {
   const [compFrom, setCompFrom] = useState(todayInBusinessTZ());
   const [compReason, setCompReason] = useState('');
 
+  const [privateOpen, setPrivateOpen] = useState(false);
+  const [emergencyContact, setEmergencyContact] = useState('');
+  const [bankRefMasked, setBankRefMasked] = useState('');
+  const [idProofType, setIdProofType] = useState('');
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
   const detailQuery = useQuery({
     queryKey: ['employee-detail', id],
     enabled: Boolean(id),
     queryFn: () => callApiRpc<EmployeeDetailResponse>('employee_detail', { p_id: id }),
   });
+
+  const photoPath = detailQuery.data?.employee.photo_path;
+  useEffect(() => {
+    let active = true;
+    const loadPhoto = async () => {
+      if (!photoPath) {
+        if (active) setPhotoUrl(null);
+        return;
+      }
+      const client = getSupabaseClient();
+      if (!client) return;
+      const { data } = await client.storage.from('employee-photos').createSignedUrl(photoPath, 60);
+      if (active) {
+        setPhotoUrl(data?.signedUrl ?? null);
+      }
+    };
+    void loadPhoto();
+    return () => {
+      active = false;
+    };
+  }, [photoPath]);
 
   const deactivateMutation = useMutation({
     mutationFn: async () => {
@@ -107,11 +142,38 @@ export function EmployeeDetailPage() {
       setCompReason('');
       void queryClient.invalidateQueries({ queryKey: ['employee-detail', id] });
       void queryClient.invalidateQueries({ queryKey: ['employees'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-timeline', id] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
     onError: (err) => {
       notify({
         title: 'Rate update failed',
         description: err instanceof Error ? err.message : 'Unable to add rate.',
+        tone: 'danger',
+      });
+    },
+  });
+
+  const privateMutation = useMutation({
+    mutationFn: async () => {
+      if (!detailQuery.data) throw new Error('Missing employee');
+      return callApiRpc('upsert_employee_private', {
+        p_employee_id: detailQuery.data.employee.id,
+        p_emergency_contact: emergencyContact.trim(),
+        p_bank_ref_masked: bankRefMasked.trim(),
+        p_id_proof_type: idProofType.trim(),
+        p_reason: 'Updated sensitive employee details',
+      });
+    },
+    onSuccess: () => {
+      notify({ title: 'Sensitive details updated', tone: 'success' });
+      setPrivateOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['employee-detail', id] });
+    },
+    onError: (err) => {
+      notify({
+        title: 'Update failed',
+        description: err instanceof Error ? err.message : 'Unable to update sensitive details.',
         tone: 'danger',
       });
     },
@@ -171,7 +233,14 @@ export function EmployeeDetailPage() {
           >
             <ArrowLeft className="h-4 w-4" /> Back to Employees
           </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
+            {photoUrl ? (
+              <img
+                src={photoUrl}
+                alt={emp.full_name}
+                className="h-12 w-12 rounded-full border border-border object-cover"
+              />
+            ) : null}
             <h1 className="text-[24px] font-semibold tracking-tight text-text">{emp.full_name}</h1>
             <Badge tone="neutral">
               <span className="font-mono">{emp.employee_code}</span>
@@ -210,7 +279,7 @@ export function EmployeeDetailPage() {
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview">
+        <TabsContent value="overview" className="flex flex-col gap-4">
           <Card>
             <CardHeader>
               <CardTitle>Profile Details</CardTitle>
@@ -239,6 +308,41 @@ export function EmployeeDetailPage() {
               <div className="sm:col-span-2">
                 <div className="text-text-muted">Address</div>
                 <div className="font-medium">{emp.address || '—'}</div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <CardTitle>Sensitive & Payment Reference (E-06)</CardTitle>
+              <PermissionGate permission="employees.write">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setEmergencyContact(data.private?.emergency_contact ?? '');
+                    setBankRefMasked(data.private?.bank_ref_masked ?? '');
+                    setIdProofType(data.private?.id_proof_type ?? '');
+                    setPrivateOpen(true);
+                  }}
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Edit Sensitive Info
+                </Button>
+              </PermissionGate>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 text-[13px] sm:grid-cols-3">
+              <div>
+                <div className="text-text-muted">Emergency Contact</div>
+                <div className="font-medium">{data.private?.emergency_contact || '—'}</div>
+              </div>
+              <div>
+                <div className="text-text-muted">Bank / UPI Reference</div>
+                <div className="font-mono font-medium">{data.private?.bank_ref_masked || '—'}</div>
+              </div>
+              <div>
+                <div className="text-text-muted">ID Proof Type</div>
+                <div className="font-medium">{data.private?.id_proof_type || '—'}</div>
               </div>
             </CardContent>
           </Card>
@@ -276,43 +380,23 @@ export function EmployeeDetailPage() {
         </TabsContent>
 
         <TabsContent value="attendance">
-          <EmptyState
-            icon={Calendar}
-            title="Attendance Heat-Map"
-            description="Month calendar view and day corrections are added in Stage D."
-          />
+          <EmployeeAttendanceTab employeeId={emp.id} />
         </TabsContent>
 
         <TabsContent value="advances">
-          <EmptyState
-            icon={FileText}
-            title="Advances & Installment Plan"
-            description="Advance balances and recovery plans are added in Stage E."
-          />
+          <EmployeeAdvancesTab employeeId={emp.id} />
         </TabsContent>
 
         <TabsContent value="payroll">
-          <EmptyState
-            icon={FileText}
-            title="Salary History"
-            description="Finalized payroll runs and payslip downloads are added in Stage F."
-          />
+          <EmployeePayrollTab employeeId={emp.id} />
         </TabsContent>
 
         <TabsContent value="documents">
-          <EmptyState
-            icon={FileText}
-            title="Document Vault"
-            description="ID proof and joining letter uploads are added in Stage I."
-          />
+          <EmployeeDocumentsTab employeeId={emp.id} />
         </TabsContent>
 
         <TabsContent value="timeline">
-          <EmptyState
-            icon={FileText}
-            title="Employee Timeline"
-            description="Chronological audit & domain event feed is added in Stage I."
-          />
+          <EmployeeTimelineTab employeeId={emp.id} />
         </TabsContent>
       </Tabs>
 
@@ -410,6 +494,50 @@ export function EmployeeDetailPage() {
               onClick={() => compMutation.mutate()}
             >
               Save Compensation
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sensitive Details Dialog (E-06) */}
+      <Dialog open={privateOpen} onOpenChange={setPrivateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sensitive & Payment Reference</DialogTitle>
+            <DialogDescription>
+              Masked banking/UPI reference and emergency contact (audit-logged).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 flex flex-col gap-3">
+            <Input
+              label="Emergency Contact"
+              value={emergencyContact}
+              onChange={(e) => setEmergencyContact(e.target.value)}
+              placeholder="e.g. Suresh Thakor (+91 98xxxxxx10)"
+            />
+            <Input
+              label="Masked Bank / UPI Reference"
+              value={bankRefMasked}
+              onChange={(e) => setBankRefMasked(e.target.value)}
+              placeholder="e.g. XXXX-1234 or rakesh@upi"
+            />
+            <Input
+              label="ID Proof Type"
+              value={idProofType}
+              onChange={(e) => setIdProofType(e.target.value)}
+              placeholder="e.g. Aadhaar / PAN"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setPrivateOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              isLoading={privateMutation.isPending}
+              onClick={() => privateMutation.mutate()}
+            >
+              Save Sensitive Info
             </Button>
           </DialogFooter>
         </DialogContent>

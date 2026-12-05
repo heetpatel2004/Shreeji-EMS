@@ -137,4 +137,236 @@ describe('Employees feature', () => {
       rpcSpy.mockRestore();
     }
   });
+
+  it('renders Attendance, Advances, Payroll, Documents, and Timeline tabs on EmployeeDetailPage', async () => {
+    const authSpy = vi.spyOn(authCtx, 'useAuth').mockReturnValue({
+      status: 'authenticated',
+      user: null,
+      error: null,
+      permissions: new Set([
+        'employees.read',
+        'employees.write',
+        'employees.sensitive',
+        'salary.view',
+        'attendance.read',
+        'attendance.write',
+        'advances.read',
+        'advances.approve',
+        'payroll.read',
+      ]),
+      hasPerm: () => true,
+      refreshProfile: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockImplementation((fn) => {
+      switch (fn) {
+        case 'employee_detail':
+          return Promise.resolve({
+            employee: {
+              id: 'e1',
+              employee_code: 'EMP-0001',
+              full_name: 'Rakesh Thakor',
+              phone: '9999999999',
+              email: '',
+              village: 'Anand',
+              address: 'Station Road',
+              photo_path: null,
+              joining_date: '2026-12-02',
+              exit_date: null,
+              status: 'active',
+              created_at: '2026-12-02T00:00:00Z',
+              updated_at: '2026-12-02T00:00:00Z',
+              row_version: 1,
+            },
+            compensation: [
+              {
+                id: 'c1',
+                category: 'monthly',
+                monthly_salary: '25000.00',
+                daily_rate: null,
+                effective_from: '2026-12-02',
+                effective_to: null,
+                reason: 'Initial joining',
+              },
+            ],
+            private: null,
+          });
+        case 'employee_attendance_month':
+          return Promise.resolve({
+            employee_id: 'e1',
+            month: '2026-12',
+            period_start: '2026-12-01',
+            period_end: '2026-12-31',
+            summary: {
+              present_count: 2,
+              half_day_count: 0,
+              absent_count: 0,
+              unmarked_scheduled_count: 1,
+              scheduled_days: 3,
+              payable_days: '2.00',
+            },
+            days: [
+              {
+                work_date: '2026-12-04',
+                weekday: 5,
+                is_scheduled: true,
+                holiday_name: null,
+                in_employment: true,
+                attendance_id: 'att1',
+                status: 'present',
+                day_factor: '1.00',
+                on_off_day: false,
+                override_reason: null,
+                row_version: 1,
+              },
+            ],
+          });
+        case 'advance_ledger':
+          return Promise.resolve({
+            rows: [
+              {
+                id: 'adv1',
+                reference: 'ADV-2026-00001',
+                employee_id: 'e1',
+                employee_code: 'EMP-0001',
+                full_name: 'Rakesh Thakor',
+                amount: '150.00',
+                recovered: '0.00',
+                outstanding: '150.00',
+                requested_on: '2026-12-02',
+                disbursed_on: '2026-12-02',
+                method: 'cash',
+                disbursement_ref: 'CASH-1',
+                status: 'disbursed',
+                notes: 'Emergency',
+                age_days: 2,
+                row_version: 1,
+              },
+            ],
+            total: 1,
+            page: 1,
+            page_size: 100,
+            totals: {
+              original: '150.00',
+              recovered: '0.00',
+              outstanding: '150.00',
+              bucket_0_30: '150.00',
+              bucket_31_60: '0.00',
+              bucket_61_90: '0.00',
+              bucket_90_plus: '0.00',
+            },
+          });
+        case 'employee_advance_plan':
+          return Promise.resolve({
+            id: 'plan1',
+            employee_id: 'e1',
+            installment_amount: '500.00',
+            effective_from: '2026-12-01',
+            reason: 'Monthly cap',
+            updated_at: '2026-12-02T00:00:00Z',
+          });
+        case 'employee_payroll_history':
+          return Promise.resolve([
+            {
+              payroll_item_id: 'pi1',
+              period_id: 'p1',
+              period_label: '2026-11',
+              period_start: '2026-11-01',
+              period_end: '2026-11-30',
+              period_status: 'paid',
+              item_status: 'paid',
+              current_revision: 1,
+              category: 'monthly',
+              scheduled_days: 26,
+              payable_days: '26.00',
+              gross: '25000.00',
+              recovery: '0.00',
+              net: '25000.00',
+              paid_amount: '25000.00',
+              outstanding_amount: '0.00',
+              finalized_at: '2026-12-01T10:00:00Z',
+              blocking_issues: [],
+            },
+          ]);
+        case 'employee_documents_list':
+          return Promise.resolve([
+            {
+              id: 'doc1',
+              employee_id: 'e1',
+              doc_type: 'Aadhaar Proof',
+              storage_path: 'e1/aadhaar.pdf',
+              created_at: '2026-12-02T10:00:00Z',
+            },
+          ]);
+        case 'employee_timeline':
+          return Promise.resolve([
+            {
+              occurred_at: '2026-12-04T05:00:00Z',
+              kind: 'attendance',
+              summary: 'Attendance marked Present for 2026-12-04',
+              detail: 'Marked via daily grid',
+            },
+          ]);
+        default:
+          return Promise.resolve(null);
+      }
+    });
+
+    const activateTab = (name: RegExp) => {
+      const tab = screen.getByRole('tab', { name });
+      fireEvent.mouseDown(tab, { button: 0 });
+      fireEvent.click(tab);
+    };
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/employees/e1']}>
+            <ToastProvider>
+              <Routes>
+                <Route path="/employees/:id" element={<EmployeeDetailPage />} />
+              </Routes>
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Rakesh Thakor')).toBeInTheDocument();
+      });
+
+      activateTab(/Attendance/i);
+      await waitFor(() => {
+        expect(screen.getByText('P · Present')).toBeInTheDocument();
+      });
+      expect(screen.getByText(/Payable: 2\.00 d/)).toBeInTheDocument();
+
+      activateTab(/Advances/i);
+      await waitFor(() => {
+        expect(screen.getByText('ADV-2026-00001')).toBeInTheDocument();
+      });
+      expect(screen.getByText(/₹500\.00/)).toBeInTheDocument();
+
+      activateTab(/Payroll/i);
+      await waitFor(() => {
+        expect(screen.getByText('2026-11')).toBeInTheDocument();
+      });
+      expect(screen.getAllByText(/₹25,000\.00/).length).toBeGreaterThan(0);
+
+      activateTab(/Documents/i);
+      await waitFor(() => {
+        expect(screen.getByText('Aadhaar Proof')).toBeInTheDocument();
+      });
+
+      activateTab(/Timeline/i);
+      await waitFor(() => {
+        expect(screen.getByText('Attendance marked Present for 2026-12-04')).toBeInTheDocument();
+      });
+    } finally {
+      authSpy.mockRestore();
+      rpcSpy.mockRestore();
+    }
+  });
 });

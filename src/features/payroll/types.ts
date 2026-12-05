@@ -59,6 +59,7 @@ export interface PayrollRegisterResponse {
     status: PayrollPeriodStatus;
     calendar_version: number;
     finalized_at: string | null;
+    row_version?: number;
   };
   rows: PayrollRegisterRow[];
   totals: {

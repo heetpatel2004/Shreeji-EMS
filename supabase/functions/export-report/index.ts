@@ -6,6 +6,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const FORMULA_TRIGGERS = new Set(['=', '+', '-', '@', '\t', '\r']);
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
 function sanitizeCell(val: unknown): string {
   if (val === null || val === undefined) return '';
   const s = String(val);
@@ -14,13 +19,20 @@ function sanitizeCell(val: unknown): string {
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const authHeader = req.headers.get('Authorization') ?? '';
 
   if (!supabaseUrl || !anonKey || !serviceRoleKey || !authHeader) {
-    return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), { status: 401 });
+    return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
   const caller = createClient(supabaseUrl, anonKey, {
@@ -30,31 +42,30 @@ Deno.serve(async (req: Request) => {
   const { data: meData, error: meErr } = await caller.schema('api').rpc('me');
   const perms = Array.isArray(meData?.permissions) ? (meData.permissions as string[]) : [];
   if (meErr || !perms.includes('export.run') || meData?.aal !== 'aal2') {
-    return new Response(JSON.stringify({ error: 'MFA_OR_EXPORT_PERM_REQUIRED' }), { status: 403 });
+    return new Response(JSON.stringify({ error: 'MFA_OR_EXPORT_PERM_REQUIRED' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
   const admin = createClient(supabaseUrl, serviceRoleKey);
-  const windowStart = new Date();
-  windowStart.setUTCMinutes(0, 0, 0);
-  const bucketKey = `export-report:${String(meData.id)}`;
-
-  const { data: rl } = await admin
-    .schema('private')
-    .from('rate_limits')
-    .select('hit_count')
-    .eq('bucket_key', bucketKey)
-    .eq('window_start', windowStart.toISOString())
-    .maybeSingle();
-
-  const nextHits = (rl?.hit_count ?? 0) + 1;
-  if (nextHits > 10) {
-    return new Response(JSON.stringify({ error: 'RATE_LIMITED' }), { status: 429 });
-  }
-  await admin.schema('private').from('rate_limits').upsert({
-    bucket_key: bucketKey,
-    window_start: windowStart.toISOString(),
-    hit_count: nextHits,
+  const { data: allowed, error: rlErr } = await admin.schema('api').rpc('edge_check_rate_limit', {
+    p_bucket_key: `export-report:${String(meData.id)}`,
+    p_limit: 10,
   });
+
+  if (rlErr) {
+    return new Response(JSON.stringify({ error: rlErr.message }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+  if (allowed === false) {
+    return new Response(JSON.stringify({ error: 'RATE_LIMITED' }), {
+      status: 429,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
 
   const { report, filters } = (await req.json()) as {
     report: string;
@@ -71,6 +82,7 @@ Deno.serve(async (req: Request) => {
   if (repErr || !result) {
     return new Response(JSON.stringify({ error: repErr?.message ?? 'REPORT_FAILED' }), {
       status: 400,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
 
@@ -82,21 +94,19 @@ Deno.serve(async (req: Request) => {
     ...rows.map((r) => headers.map((h) => sanitizeCell(r[h])).join(',')),
   ];
 
-  await admin
-    .schema('app')
-    .from('audit_events')
-    .insert({
-      actor_id: meData.id,
-      actor_name: meData.display_name,
-      action: 'export.run',
-      entity_type: 'report',
-      entity_id: report,
-      after_data: { report, row_count: rows.length, filters: filters ?? {} },
-    });
+  await admin.schema('api').rpc('edge_record_audit_event', {
+    p_actor_id: meData.id,
+    p_actor_name: meData.display_name,
+    p_action: 'export.run',
+    p_entity_type: 'report',
+    p_entity_id: report,
+    p_after_data: { report, row_count: rows.length, filters: filters ?? {} },
+  });
 
   return new Response(lines.join('\n'), {
     status: 200,
     headers: {
+      ...corsHeaders,
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="${report}.csv"`,
     },

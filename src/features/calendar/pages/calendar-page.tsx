@@ -72,6 +72,11 @@ export function CalendarPage() {
   const [removeDate, setRemoveDate] = useState<string | null>(null);
   const [removeReason, setRemoveReason] = useState('');
 
+  const [weeklyOffOpen, setWeeklyOffOpen] = useState(false);
+  const [weeklyOffDay, setWeeklyOffDay] = useState('4');
+  const [weeklyOffFrom, setWeeklyOffFrom] = useState(() => todayInBusinessTZ());
+  const [weeklyOffReason, setWeeklyOffReason] = useState('');
+
   const calQuery = useQuery({
     queryKey: ['calendar-month', month],
     queryFn: () => callApiRpc<CalendarMonthResponse>('calendar_month', { p_month: month }),
@@ -92,6 +97,9 @@ export function CalendarPage() {
       setHolidayName('');
       setHolidayReason('');
       void queryClient.invalidateQueries({ queryKey: ['calendar-month'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
     },
     onError: (err) => {
       notify({
@@ -115,11 +123,39 @@ export function CalendarPage() {
       setRemoveDate(null);
       setRemoveReason('');
       void queryClient.invalidateQueries({ queryKey: ['calendar-month'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
     },
     onError: (err) => {
       notify({
         title: 'Failed to remove holiday',
         description: err instanceof Error ? err.message : 'Unable to remove holiday.',
+        tone: 'danger',
+      });
+    },
+  });
+
+  const weeklyOffMutation = useMutation({
+    mutationFn: () =>
+      callApiRpc('set_weekly_off', {
+        p_weekday: Number(weeklyOffDay),
+        p_effective_from: weeklyOffFrom,
+        p_reason: weeklyOffReason.trim(),
+      }),
+    onSuccess: () => {
+      notify({ title: 'Weekly off updated & calendar versioned', tone: 'success' });
+      setWeeklyOffOpen(false);
+      setWeeklyOffReason('');
+      void queryClient.invalidateQueries({ queryKey: ['calendar-month'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
+    },
+    onError: (err) => {
+      notify({
+        title: 'Failed to update weekly off',
+        description: err instanceof Error ? err.message : 'Unable to update weekly off.',
         tone: 'danger',
       });
     },
@@ -151,6 +187,9 @@ export function CalendarPage() {
             Versions
           </Button>
           <PermissionGate permission="calendar.manage">
+            <Button variant="secondary" onClick={() => setWeeklyOffOpen(true)}>
+              Weekly Off Rule
+            </Button>
             <Button variant="primary" onClick={() => setHolidayDialogOpen(true)}>
               <Plus className="h-4 w-4" strokeWidth={1.5} />
               Add Holiday
@@ -377,6 +416,49 @@ export function CalendarPage() {
           </DrawerBody>
         </DrawerContent>
       </Drawer>
+
+      {/* Weekly Off Rule Dialog */}
+      <Dialog open={weeklyOffOpen} onOpenChange={setWeeklyOffOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Update Weekly Off Day</DialogTitle>
+            <DialogDescription>
+              Takes effect from the selected date forward without modifying past finalized periods.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 flex flex-col gap-3">
+            <Select
+              label="Weekly Off Weekday"
+              value={weeklyOffDay}
+              onChange={(e) => setWeeklyOffDay(e.target.value)}
+              options={WEEKDAY_NAMES.map((name, idx) => ({ value: String(idx), label: name }))}
+            />
+            <DatePicker
+              label="Effective From (IST)"
+              value={weeklyOffFrom}
+              onChange={setWeeklyOffFrom}
+            />
+            <Textarea
+              label="Reason (required)"
+              value={weeklyOffReason}
+              onChange={(e) => setWeeklyOffReason(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setWeeklyOffOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!weeklyOffReason.trim()}
+              isLoading={weeklyOffMutation.isPending}
+              onClick={() => weeklyOffMutation.mutate()}
+            >
+              Save Weekly Off
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

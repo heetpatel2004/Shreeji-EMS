@@ -21,6 +21,7 @@ import {
 import type { EmployeeDetailResponse } from '@/features/employees/types';
 import { callApiRpc } from '@/lib/api-rpc';
 import { todayInBusinessTZ } from '@/lib/dates';
+import { getSupabaseClient } from '@/lib/supabase';
 
 const employeeFormSchema = z.object({
   full_name: z.string().trim().min(2, 'Full name is required.'),
@@ -46,6 +47,7 @@ export function EmployeeFormPage() {
   const { notify } = useToast();
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState<string | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
 
   const detailQuery = useQuery({
     queryKey: ['employee-detail', id],
@@ -96,7 +98,23 @@ export function EmployeeFormPage() {
 
   const saveMutation = useMutation({
     mutationFn: async (values: EmployeeFormValues) => {
+      const uploadPhoto = async (employeeId: string): Promise<string | undefined> => {
+        if (!photoFile) return undefined;
+        const client = getSupabaseClient();
+        if (!client) throw new Error('Storage client unavailable for photo upload.');
+        const ext = photoFile.name.split('.').pop()?.toLowerCase() || 'jpg';
+        const objectPath = `${employeeId}/avatar-${Date.now()}.${ext}`;
+        const { error: uploadErr } = await client.storage
+          .from('employee-photos')
+          .upload(objectPath, photoFile, { upsert: true, contentType: photoFile.type });
+        if (uploadErr) {
+          throw new Error(`Photo upload failed: ${uploadErr.message}`);
+        }
+        return objectPath;
+      };
+
       if (isEdit && id && detailQuery.data) {
+        const uploadedPath = await uploadPhoto(id);
         return callApiRpc<{ id: string }>('update_employee', {
           p_id: id,
           p_payload: {
@@ -106,13 +124,28 @@ export function EmployeeFormPage() {
             village: values.village ?? '',
             address: values.address ?? '',
             joining_date: values.joining_date,
+            ...(uploadedPath ? { photo_path: uploadedPath } : {}),
           },
           p_expected_version: detailQuery.data.employee.row_version,
         });
       }
-      return callApiRpc<{ id: string; employee_code: string }>('create_employee', {
-        p_payload: values,
-      });
+
+      const created = await callApiRpc<{ id: string; employee_code: string; row_version: number }>(
+        'create_employee',
+        { p_payload: values },
+      );
+
+      if (photoFile) {
+        const uploadedPath = await uploadPhoto(created.id);
+        if (uploadedPath) {
+          await callApiRpc('update_employee', {
+            p_id: created.id,
+            p_payload: { photo_path: uploadedPath },
+            p_expected_version: created.row_version,
+          });
+        }
+      }
+      return created;
     },
     onSuccess: (res) => {
       notify({
@@ -121,6 +154,7 @@ export function EmployeeFormPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ['employees'] });
       void queryClient.invalidateQueries({ queryKey: ['employee-detail', res.id] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       void navigate(`/employees/${res.id}`);
     },
     onError: (err) => {
@@ -136,18 +170,22 @@ export function EmployeeFormPage() {
     setPhotoError(null);
     if (!file) {
       setPhotoName(null);
+      setPhotoFile(null);
       return;
     }
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
     if (!allowed.includes(file.type)) {
       setPhotoError('Only JPG, PNG, or WebP images are allowed.');
+      setPhotoFile(null);
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
       setPhotoError('Photo must be 2 MB or smaller.');
+      setPhotoFile(null);
       return;
     }
     setPhotoName(file.name);
+    setPhotoFile(file);
   };
 
   return (

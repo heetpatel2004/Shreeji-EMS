@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { formatInTimeZone } from 'date-fns-tz';
-import { Shield, UserPlus } from 'lucide-react';
+import { Copy, Shield, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -41,6 +41,11 @@ export function UsersListPage() {
   const { notify } = useToast();
   const [search, setSearch] = useState('');
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [manualInvite, setManualInvite] = useState<{
+    email: string;
+    link: string;
+    warning?: string;
+  } | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ['users'],
@@ -59,15 +64,35 @@ export function UsersListPage() {
 
   const inviteMutation = useMutation({
     mutationFn: async (values: InviteValues) =>
-      invokeEdgeFunction<{ user_id: string }>('admin-user-ops', {
+      invokeEdgeFunction<{
+        user_id: string;
+        delivery?: 'email' | 'manual_link';
+        invite_link?: string;
+        warning?: string;
+      }>('admin-user-ops', {
         action: 'create_user',
         ...values,
       }),
-    onSuccess: () => {
-      notify({ title: 'User invited', description: 'Invitation email sent.', tone: 'success' });
+    onSuccess: (res, variables) => {
       setInviteOpen(false);
       reset();
       void queryClient.invalidateQueries({ queryKey: ['users'] });
+
+      if (res.delivery === 'manual_link' && res.invite_link) {
+        setManualInvite({
+          email: variables.email,
+          link: res.invite_link,
+          warning: res.warning,
+        });
+        notify({
+          title: 'User created (SMTP skipped)',
+          description: 'Copy the one-time setup link shown to complete onboarding.',
+          tone: 'warning',
+        });
+        return;
+      }
+
+      notify({ title: 'User invited', description: 'Invitation email sent.', tone: 'success' });
     },
     onError: (err) => {
       notify({
@@ -225,6 +250,44 @@ export function UsersListPage() {
         emptyMessage="No users match your search."
         onRowClick={(u) => void navigate(`/users/${u.id}`)}
       />
+
+      <Dialog
+        open={manualInvite !== null}
+        onOpenChange={(open) => {
+          if (!open) setManualInvite(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>One-time setup link for {manualInvite?.email}</DialogTitle>
+            <DialogDescription>
+              The account was created, but Supabase could not send the invite email (
+              {manualInvite?.warning ?? 'SMTP limit or restriction'}). Share this one-time link with
+              the user so they can set their password.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-3 rounded-[var(--radius-input)] border border-border bg-surface-subtle p-3">
+            <p className="break-all font-mono text-[12px] text-text">{manualInvite?.link}</p>
+          </div>
+          <DialogFooter className="mt-4">
+            <Button variant="secondary" onClick={() => setManualInvite(null)}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (manualInvite?.link && navigator.clipboard) {
+                  void navigator.clipboard.writeText(manualInvite.link);
+                  notify({ title: 'Invite link copied', tone: 'success' });
+                }
+              }}
+            >
+              <Copy className="h-4 w-4" strokeWidth={1.5} />
+              Copy Setup Link
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

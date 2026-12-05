@@ -1,11 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui';
-import { DailyAttendancePage } from '@/features/attendance';
+import { AttendanceSummaryPage, DailyAttendancePage } from '@/features/attendance';
 import * as authCtx from '@/features/auth/auth-context';
 import * as apiRpc from '@/lib/api-rpc';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('DailyAttendancePage', () => {
   it('supports Mark all Present and opens holiday confirmation modal when server requires it', async () => {
@@ -68,6 +72,55 @@ describe('DailyAttendancePage', () => {
       expect(
         screen.getByText('Confirm Working Override on Weekly Off (Thursday)'),
       ).toBeInTheDocument();
+    });
+  });
+});
+
+describe('AttendanceSummaryPage presets', () => {
+  it('switches between Month, Week, and Quarter presets and queries attendance_summary', async () => {
+    vi.spyOn(authCtx, 'useAuth').mockReturnValue({
+      status: 'authenticated',
+      user: null,
+      error: null,
+      permissions: new Set(['attendance.read']),
+      hasPerm: (p) => p === 'attendance.read',
+      refreshProfile: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([]);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ToastProvider>
+            <AttendanceSummaryPage />
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(rpcSpy).toHaveBeenCalledWith('attendance_summary', expect.any(Object));
+    });
+
+    const initialCalls = rpcSpy.mock.calls.length;
+    const weekTab = screen.getByRole('tab', { name: /Week/i });
+    fireEvent.mouseDown(weekTab, { button: 0 });
+    fireEvent.click(weekTab);
+
+    await waitFor(() => {
+      expect(rpcSpy.mock.calls.length).toBeGreaterThan(initialCalls);
+    });
+
+    const afterWeekCalls = rpcSpy.mock.calls.length;
+    const quarterTab = screen.getByRole('tab', { name: /Quarter/i });
+    fireEvent.mouseDown(quarterTab, { button: 0 });
+    fireEvent.click(quarterTab);
+
+    await waitFor(() => {
+      expect(rpcSpy.mock.calls.length).toBeGreaterThan(afterWeekCalls);
     });
   });
 });

@@ -28,6 +28,11 @@ const ONES = [
 ];
 const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
 function twoDigits(n: number): string {
   if (n < 20) return ONES[n] ?? '';
   return `${TENS[Math.floor(n / 10)] ?? ''}${n % 10 ? ` ${ONES[n % 10]}` : ''}`.trim();
@@ -52,12 +57,19 @@ function indianWords(amountStr: string): string {
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
   const authHeader = req.headers.get('Authorization') ?? '';
 
   if (!supabaseUrl || !anonKey || !authHeader) {
-    return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), { status: 401 });
+    return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
   const caller = createClient(supabaseUrl, anonKey, {
@@ -67,7 +79,10 @@ Deno.serve(async (req: Request) => {
   const { data: meData, error: meErr } = await caller.schema('api').rpc('me');
   const perms = Array.isArray(meData?.permissions) ? (meData.permissions as string[]) : [];
   if (meErr || (!perms.includes('salary.view') && !perms.includes('payroll.read'))) {
-    return new Response(JSON.stringify({ error: 'FORBIDDEN' }), { status: 403 });
+    return new Response(JSON.stringify({ error: 'FORBIDDEN' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
   const { payroll_item_id } = (await req.json()) as { payroll_item_id: string };
@@ -78,6 +93,7 @@ Deno.serve(async (req: Request) => {
   if (itemErr || !item) {
     return new Response(JSON.stringify({ error: itemErr?.message ?? 'NOT_FOUND' }), {
       status: 404,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
 
@@ -130,6 +146,7 @@ Deno.serve(async (req: Request) => {
   return new Response(pdfBytes, {
     status: 200,
     headers: {
+      ...corsHeaders,
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="payslip-${item.employee_code}.pdf"`,
     },

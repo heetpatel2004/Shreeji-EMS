@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowLeft,
+  CalendarRange,
   CheckCircle2,
   CreditCard,
   FileDown,
@@ -86,6 +87,12 @@ export function PayrollDetailPage() {
   const [payDate, setPayDate] = useState(() => todayInBusinessTZ());
   const [payMethod, setPayMethod] = useState<'cash' | 'bank' | 'upi'>('bank');
   const [payRef, setPayRef] = useState('');
+  const [workflowError, setWorkflowError] = useState<string | null>(null);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editLabel, setEditLabel] = useState('');
+  const [editStart, setEditStart] = useState('');
+  const [editEnd, setEditEnd] = useState('');
 
   const registerQuery = useQuery({
     queryKey: ['payroll-register', id],
@@ -110,9 +117,20 @@ export function PayrollDetailPage() {
       callApiRpc<PayrollPreviewResponse>('payroll_preview', { p_item_id: previewItemId }),
   });
 
+  const invalidateAllPayroll = () => {
+    void queryClient.invalidateQueries({ queryKey: ['payroll-register', id] });
+    void queryClient.invalidateQueries({ queryKey: ['payroll-preflight', id] });
+    void queryClient.invalidateQueries({ queryKey: ['payroll-periods'] });
+    void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+    void queryClient.invalidateQueries({ queryKey: ['advance-ledger'] });
+    void queryClient.invalidateQueries({ queryKey: ['employee-payroll'] });
+    void queryClient.invalidateQueries({ queryKey: ['employee-timeline'] });
+  };
+
   const draftMutation = useMutation({
     mutationFn: () => {
       if (!id) throw new Error('Missing period');
+      setWorkflowError(null);
       return callApiRpc<{ items_generated: number }>('generate_draft', {
         p_period_id: id,
         p_idempotency_key: `${id}:${Date.now()}`,
@@ -124,71 +142,116 @@ export function PayrollDetailPage() {
         description: 'Idempotent update — no duplicate records or recoveries created.',
         tone: 'success',
       });
-      void queryClient.invalidateQueries({ queryKey: ['payroll-register', id] });
-      void queryClient.invalidateQueries({ queryKey: ['payroll-preflight', id] });
+      invalidateAllPayroll();
     },
     onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Unable to generate draft.';
+      setWorkflowError(msg);
       notify({
         title: 'Draft generation failed',
-        description: err instanceof Error ? err.message : 'Unable to generate draft.',
+        description: msg,
         tone: 'danger',
       });
     },
   });
 
-  const reviewMutation = useMutation({
-    mutationFn: () => callApiRpc('mark_reviewed', { p_period_id: id }),
+  const updatePeriodMutation = useMutation({
+    mutationFn: () => {
+      if (!id || !registerQuery.data) throw new Error('Missing period');
+      setWorkflowError(null);
+      return callApiRpc('update_payroll_period', {
+        p_period_id: id,
+        p_start: editStart,
+        p_end: editEnd,
+        p_label: editLabel.trim(),
+        p_expected_version: registerQuery.data.period.row_version ?? 1,
+      });
+    },
     onSuccess: () => {
-      notify({ title: 'Payroll marked Reviewed', tone: 'success' });
-      void queryClient.invalidateQueries({ queryKey: ['payroll-register', id] });
+      notify({
+        title: 'Period dates updated',
+        description: 'Recompute draft or click Mark Reviewed to refresh numbers.',
+        tone: 'success',
+      });
+      setEditOpen(false);
+      invalidateAllPayroll();
     },
     onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Unable to update period dates.';
+      setWorkflowError(msg);
+      notify({ title: 'Update failed', description: msg, tone: 'danger' });
+    },
+  });
+
+  const reviewMutation = useMutation({
+    mutationFn: () => {
+      setWorkflowError(null);
+      return callApiRpc('mark_reviewed', { p_period_id: id });
+    },
+    onSuccess: () => {
+      notify({ title: 'Payroll marked Reviewed — ready to finalize', tone: 'success' });
+      invalidateAllPayroll();
+    },
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Resolve blocking issues first.';
+      setWorkflowError(msg);
+      invalidateAllPayroll();
       notify({
         title: 'Review failed',
-        description: err instanceof Error ? err.message : 'Resolve blocking issues first.',
+        description: msg,
         tone: 'danger',
       });
     },
   });
 
   const finalizeMutation = useMutation({
-    mutationFn: () =>
-      callApiRpc('finalize_payroll', {
+    mutationFn: () => {
+      setWorkflowError(null);
+      const rev = registerQuery.data?.rows[0]?.current_revision ?? 1;
+      const ver = registerQuery.data?.period.row_version ?? 1;
+      return callApiRpc('finalize_payroll', {
         p_period_id: id,
-        p_idempotency_key: `fin:${id}`,
-      }),
+        p_idempotency_key: `fin:${id}:r${rev}:v${ver}`,
+      });
+    },
     onSuccess: () => {
       notify({ title: 'Payroll finalized and locked', tone: 'success' });
       setFinalizeOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ['payroll-register', id] });
-      void queryClient.invalidateQueries({ queryKey: ['payroll-periods'] });
+      invalidateAllPayroll();
     },
     onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Unable to finalize payroll.';
+      setFinalizeOpen(false);
+      setWorkflowError(msg);
       notify({
         title: 'Finalization failed',
-        description: err instanceof Error ? err.message : 'Unable to finalize payroll.',
+        description: msg,
         tone: 'danger',
       });
     },
   });
 
   const reopenMutation = useMutation({
-    mutationFn: () =>
-      callApiRpc('reopen_payroll', {
+    mutationFn: () => {
+      setWorkflowError(null);
+      return callApiRpc('reopen_payroll', {
         p_period_id: id,
         p_reason: reopenReason.trim(),
         p_confirm_reverse_recoveries: true,
-      }),
+      });
+    },
     onSuccess: () => {
       notify({ title: 'Payroll reopened as new draft revision', tone: 'info' });
       setReopenOpen(false);
       setReopenReason('');
-      void queryClient.invalidateQueries({ queryKey: ['payroll-register', id] });
+      invalidateAllPayroll();
     },
     onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Unable to reopen period.';
+      setWorkflowError(msg);
       notify({
         title: 'Reopen failed',
-        description: err instanceof Error ? err.message : 'Unable to reopen period.',
+        description: msg,
         tone: 'danger',
       });
     },
@@ -211,7 +274,7 @@ export function PayrollDetailPage() {
       setPayRow(null);
       setPayAmount('');
       setPayRef('');
-      void queryClient.invalidateQueries({ queryKey: ['payroll-register', id] });
+      invalidateAllPayroll();
     },
     onError: (err) => {
       notify({
@@ -240,7 +303,7 @@ export function PayrollDetailPage() {
     },
     onSuccess: (res) => {
       notify({ title: `Marked ${res.recorded_count} employees paid`, tone: 'success' });
-      void queryClient.invalidateQueries({ queryKey: ['payroll-register', id] });
+      invalidateAllPayroll();
     },
     onError: (err) => {
       notify({
@@ -263,8 +326,12 @@ export function PayrollDetailPage() {
       a.download = `payslip-${itemId.slice(0, 8)}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      notify({ title: 'Payslip generation failed', tone: 'danger' });
+    } catch (err) {
+      notify({
+        title: 'Payslip generation failed',
+        description: err instanceof Error ? err.message : 'Unable to generate PDF payslip.',
+        tone: 'danger',
+      });
     }
   };
 
@@ -292,10 +359,17 @@ export function PayrollDetailPage() {
       key: 'name',
       header: 'Employee',
       cell: (r) => (
-        <div className="flex items-center gap-2">
-          <span className="font-medium">{r.full_name}</span>
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-center gap-2">
+            <span className="font-medium">{r.full_name}</span>
+            {r.blocking_issues.length > 0 ? (
+              <Badge tone="danger">{r.blocking_issues.length} blocking</Badge>
+            ) : null}
+          </div>
           {r.blocking_issues.length > 0 ? (
-            <Badge tone="danger">{r.blocking_issues.length} blocking</Badge>
+            <span className="text-[11px] text-danger">{r.blocking_issues.join(' · ')}</span>
+          ) : r.warnings.length > 0 ? (
+            <span className="text-[11px] text-warning">{r.warnings.join(' · ')}</span>
           ) : null}
         </div>
       ),
@@ -407,13 +481,25 @@ export function PayrollDetailPage() {
             <PermissionGate permission="payroll.prepare">
               <Button
                 variant="secondary"
+                onClick={() => {
+                  setEditLabel(period.label);
+                  setEditStart(period.period_start);
+                  setEditEnd(period.period_end);
+                  setEditOpen(true);
+                }}
+              >
+                <CalendarRange className="h-4 w-4" />
+                Edit Dates
+              </Button>
+              <Button
+                variant="secondary"
                 isLoading={draftMutation.isPending}
                 onClick={() => draftMutation.mutate()}
               >
                 <Play className="h-4 w-4" />
                 {data.rows.length > 0 ? 'Regenerate Draft' : 'Generate Draft'}
               </Button>
-              {period.status === 'draft' ? (
+              {period.status === 'draft' || period.status === 'open' ? (
                 <Button
                   variant="primary"
                   isLoading={reviewMutation.isPending}
@@ -456,6 +542,60 @@ export function PayrollDetailPage() {
           ) : null}
         </div>
       </div>
+
+      {/* Persistent Inline Workflow Error */}
+      {workflowError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-[var(--radius-card)] border border-danger/30 bg-danger-soft px-4 py-3 text-[13px] text-danger"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{workflowError}</span>
+          </div>
+          {period.period_end > todayInBusinessTZ() && !isFinalized ? (
+            <PermissionGate permission="payroll.prepare">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setEditLabel(period.label);
+                  setEditStart(period.period_start);
+                  setEditEnd(todayInBusinessTZ());
+                  setEditOpen(true);
+                }}
+              >
+                Adjust End Date to Today
+              </Button>
+            </PermissionGate>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Guided Period-Close Workflow (E-22) */}
+      <Card>
+        <CardContent className="flex flex-wrap items-center gap-2 pt-4 text-[12px]">
+          <Badge tone={preflightQuery.data?.blocking_count === 0 ? 'success' : 'warning'}>
+            1. Attendance & Rates {preflightQuery.data?.blocking_count === 0 ? 'Ready' : 'Blocked'}
+          </Badge>
+          <span className="text-text-muted">→</span>
+          <Badge tone={data.rows.length > 0 ? 'success' : 'neutral'}>
+            2. Draft ({data.rows.length})
+          </Badge>
+          <span className="text-text-muted">→</span>
+          <Badge tone={period.status === 'reviewed' || isFinalized ? 'success' : 'neutral'}>
+            3. Reviewed
+          </Badge>
+          <span className="text-text-muted">→</span>
+          <Badge tone={isFinalized ? 'success' : 'neutral'}>4. Finalize & Lock</Badge>
+          {period.period_end > todayInBusinessTZ() && !isFinalized ? (
+            <span className="ml-auto text-warning">
+              Period ends {formatDate(period.period_end)} (after today): remaining future days block
+              review until marked or dates are adjusted.
+            </span>
+          ) : null}
+        </CardContent>
+      </Card>
 
       {/* Period Locked Banner (E-22) */}
       {isFinalized ? (
@@ -713,6 +853,36 @@ export function PayrollDetailPage() {
                     ))}
                   </div>
                 </div>
+
+                <div>
+                  <h3 className="mb-2 text-[14px] font-semibold">Daily Attendance Breakdown</h3>
+                  <div className="max-h-64 overflow-y-auto rounded-[var(--radius-badge)] border border-border">
+                    <table className="w-full text-left text-[12px]">
+                      <thead className="border-b border-border bg-surface-subtle text-text-muted">
+                        <tr>
+                          <th className="px-2.5 py-1.5">Date</th>
+                          <th className="px-2.5 py-1.5">Day Type</th>
+                          <th className="px-2.5 py-1.5">Status</th>
+                          <th className="px-2.5 py-1.5 text-right">Factor</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {preview.calc_snapshot.days.map((d) => (
+                          <tr key={d.work_date}>
+                            <td className="px-2.5 py-1.5 font-mono">{formatDate(d.work_date)}</td>
+                            <td className="px-2.5 py-1.5 text-text-muted">
+                              {d.is_scheduled ? 'Scheduled' : 'Off / Holiday'}
+                            </td>
+                            <td className="px-2.5 py-1.5 capitalize">
+                              {d.status.replace('_', ' ')}
+                            </td>
+                            <td className="num px-2.5 py-1.5 text-right">{d.factor}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </>
             ) : (
               <Skeleton className="h-40 w-full" />
@@ -720,6 +890,41 @@ export function PayrollDetailPage() {
           </DrawerBody>
         </DrawerContent>
       </Drawer>
+
+      {/* Edit Un-finalized Period Dates Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Payroll Period Dates</DialogTitle>
+            <DialogDescription>
+              Adjust start/end date or label before finalization. Moving to reviewed status will
+              require regenerating or re-reviewing the draft.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 flex flex-col gap-3">
+            <Input
+              label="Period Label"
+              value={editLabel}
+              onChange={(e) => setEditLabel(e.target.value)}
+            />
+            <DatePicker label="Period Start (IST)" value={editStart} onChange={setEditStart} />
+            <DatePicker label="Period End (IST)" value={editEnd} onChange={setEditEnd} />
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!editLabel.trim() || !editStart || !editEnd || editEnd < editStart}
+              isLoading={updatePeriodMutation.isPending}
+              onClick={() => updatePeriodMutation.mutate()}
+            >
+              Save Period Dates
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

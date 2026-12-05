@@ -113,6 +113,7 @@ export function UserDetailPage() {
           action: 'deactivate_user',
           user_id: targetUser.id,
           reason: input.reason,
+          expected_version: targetUser.row_version,
         });
         return;
       }

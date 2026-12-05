@@ -10,10 +10,10 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  ConfirmDialog,
   DatePicker,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -67,6 +67,8 @@ export function AdvanceDetailPage() {
     onSuccess: () => {
       notify({ title: 'Advance status updated', tone: 'success' });
       void queryClient.invalidateQueries({ queryKey: ['advance-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-advances'] });
     },
     onError: (err) => {
       notify({
@@ -92,6 +94,8 @@ export function AdvanceDetailPage() {
       notify({ title: 'Disbursement confirmed', tone: 'success' });
       setDisburseOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['advance-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-advances'] });
     },
     onError: (err) => {
       notify({
@@ -116,6 +120,8 @@ export function AdvanceDetailPage() {
       setReverseOpen(false);
       setReverseReason('');
       void queryClient.invalidateQueries({ queryKey: ['advance-ledger'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-advances'] });
     },
     onError: (err) => {
       notify({
@@ -242,33 +248,38 @@ export function AdvanceDetailPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
-        open={reverseOpen}
-        onOpenChange={setReverseOpen}
-        title="Reverse Advance"
-        description="Preserves original record and marks status as reversed. Blocked if payroll recoveries already exist."
-        entityLabel={`${advance.reference} — ${advance.full_name}`}
-        amountLabel={formatINR(advance.amount)}
-        confirmLabel="Confirm Reversal"
-        isSubmitting={reverseMutation.isPending}
-        onConfirm={() => {
-          if (!reverseReason.trim()) {
-            notify({ title: 'Reason is required', tone: 'warning' });
-            return;
-          }
-          reverseMutation.mutate();
-        }}
-      />
-
-      {reverseOpen ? (
-        <div className="max-w-md">
-          <Textarea
-            label="Reversal reason"
-            value={reverseReason}
-            onChange={(e) => setReverseReason(e.target.value)}
-          />
-        </div>
-      ) : null}
+      <Dialog open={reverseOpen} onOpenChange={setReverseOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reverse Advance ({formatINR(advance.amount)})</DialogTitle>
+            <DialogDescription>
+              Preserves {advance.reference} for {advance.full_name} and marks status as reversed.
+              Blocked if payroll recoveries already exist.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <Textarea
+              label="Reversal reason (required & audited)"
+              value={reverseReason}
+              onChange={(e) => setReverseReason(e.target.value)}
+              placeholder="e.g. Entered duplicate voucher"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setReverseOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={!reverseReason.trim()}
+              isLoading={reverseMutation.isPending}
+              onClick={() => reverseMutation.mutate()}
+            >
+              Confirm Reversal
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

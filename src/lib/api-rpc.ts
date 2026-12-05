@@ -50,12 +50,29 @@ export async function invokeEdgeFunction<TResult>(
     invoke: (
       name: string,
       options: { body: Record<string, unknown> },
-    ) => Promise<{ data: TResult | null; error: { message: string } | null }>;
+    ) => Promise<{
+      data: TResult | null;
+      error: { message: string; context?: Response } | null;
+    }>;
   };
 
   const { data, error } = await functionsApi.invoke(fnName, { body });
   if (error) {
-    throw new Error(error.message);
+    let detailedMessage = error.message;
+    const response = error.context;
+    if (response && typeof response.json === 'function') {
+      try {
+        const errBody = (await response.json()) as { error?: string; message?: string };
+        if (errBody.message && errBody.error) {
+          detailedMessage = `${errBody.error}: ${errBody.message}`;
+        } else if (errBody.message || errBody.error) {
+          detailedMessage = errBody.message ?? errBody.error ?? detailedMessage;
+        }
+      } catch {
+        // Keep fallback error.message when response body is not JSON
+      }
+    }
+    throw new Error(detailedMessage);
   }
   return data as TResult;
 }

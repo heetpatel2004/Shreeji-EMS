@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui';
 import * as authCtx from '@/features/auth/auth-context';
-import { RolesMatrixPage, UserDetailPage } from '@/features/users';
+import { RolesMatrixPage, UserDetailPage, UsersListPage } from '@/features/users';
 import * as apiRpc from '@/lib/api-rpc';
 
 describe('Users & Roles UI', () => {
@@ -117,5 +117,55 @@ describe('Users & Roles UI', () => {
 
     expect(screen.getByText('payroll.approve')).toBeInTheDocument();
     expect(screen.queryByText('employees.read')).not.toBeInTheDocument();
+  });
+
+  it('invites team user and shows one-time setup link if SMTP delivery falls back', async () => {
+    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([]);
+    const edgeSpy = vi.spyOn(apiRpc, 'invokeEdgeFunction').mockResolvedValue({
+      user_id: 'u-new',
+      delivery: 'manual_link',
+      invite_link: 'https://example.supabase.co/auth/v1/verify?token=demo',
+      warning: 'SMTP restricted',
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ToastProvider>
+              <UsersListPage />
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Invite User' }));
+      fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Dhruv Patel' } });
+      fireEvent.change(screen.getByLabelText('Work email'), {
+        target: { value: 'dhruv@example.com' },
+      });
+      fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'viewer_auditor' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send Invite' }));
+
+      await waitFor(() => {
+        expect(edgeSpy).toHaveBeenCalledWith('admin-user-ops', {
+          action: 'create_user',
+          display_name: 'Dhruv Patel',
+          email: 'dhruv@example.com',
+          role_name: 'viewer_auditor',
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('One-time setup link for dhruv@example.com')).toBeInTheDocument();
+      });
+      expect(
+        screen.getByText('https://example.supabase.co/auth/v1/verify?token=demo'),
+      ).toBeInTheDocument();
+    } finally {
+      rpcSpy.mockRestore();
+      edgeSpy.mockRestore();
+    }
   });
 });

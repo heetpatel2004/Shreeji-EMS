@@ -24,7 +24,10 @@ Deno.serve(async (req: Request) => {
   const providedSecret = req.headers.get('x-webhook-secret') ?? '';
 
   if (!expectedSecret || !timingSafeEqual(providedSecret, expectedSecret)) {
-    return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), { status: 401 });
+    return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -33,26 +36,16 @@ Deno.serve(async (req: Request) => {
 
   const payload = (await req.json()) as AuthWebhookPayload;
 
-  if (payload.event === 'login_success' && payload.user_id) {
-    await adminClient
-      .schema('app')
-      .from('profiles')
-      .update({ last_login_at: new Date().toISOString() })
-      .eq('id', payload.user_id);
-  }
-
-  await adminClient
-    .schema('app')
-    .from('audit_events')
-    .insert({
-      actor_id: payload.user_id ?? null,
-      actor_name: payload.email ?? 'unknown',
-      action: payload.event === 'login_success' ? 'auth.login_success' : 'auth.login_failure',
-      entity_type: 'auth',
-      entity_id: payload.user_id ?? null,
-      after_data: { email: payload.email ?? null },
-      ip: payload.ip ?? null,
-    });
+  await adminClient.schema('api').rpc('edge_record_audit_event', {
+    p_actor_id: payload.user_id ?? null,
+    p_actor_name: payload.email ?? 'unknown',
+    p_action: payload.event === 'login_success' ? 'auth.login_success' : 'auth.login_failure',
+    p_entity_type: 'auth',
+    p_entity_id: payload.user_id ?? null,
+    p_after_data: { email: payload.email ?? null },
+    p_reason: null,
+    p_ip: payload.ip ?? null,
+  });
 
   return new Response(JSON.stringify({ ok: true }), {
     status: 200,
