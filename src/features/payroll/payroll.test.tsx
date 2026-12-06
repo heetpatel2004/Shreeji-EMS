@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui';
 import * as authCtx from '@/features/auth/auth-context';
-import { PayrollDetailPage } from '@/features/payroll';
+import { PayrollDetailPage, PayrollPeriodsPage } from '@/features/payroll';
 import * as apiRpc from '@/lib/api-rpc';
 
 describe('PayrollDetailPage', () => {
@@ -201,6 +201,22 @@ describe('PayrollDetailPage workflow and date fixes', () => {
         expect(screen.getByText('24 unmarked scheduled day(s)')).toBeInTheDocument();
       });
 
+      // Pre-flight checklist list is hidden from inline page and surfaced via alert + popup dialog
+      expect(screen.queryByText('Step 1: Pre-flight Checklist (E-18)')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Rakesh Thakor (EMP-0001) missing attendance on 2026-12-05'),
+      ).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByText(/Pre-flight alert: 1 blocking, 0 warnings/i)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Pre-flight Details/i }));
+      expect(
+        await screen.findByText('Rakesh Thakor (EMP-0001) missing attendance on 2026-12-05'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Fix' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
       fireEvent.click(screen.getByRole('button', { name: /Edit Dates/i }));
       const saveDatesBtn = await screen.findByRole('button', { name: /Save/i });
       fireEvent.click(saveDatesBtn);
@@ -233,6 +249,57 @@ describe('PayrollDetailPage workflow and date fixes', () => {
           p_idempotency_key: 'fin:p1:r1:v2',
         });
       });
+    } finally {
+      authSpy.mockRestore();
+      rpcSpy.mockRestore();
+    }
+  });
+
+  it('centers all columns in PayrollPeriodsPage table', async () => {
+    vi.restoreAllMocks();
+    const authSpy = vi.spyOn(authCtx, 'useAuth').mockReturnValue({
+      status: 'authenticated',
+      user: null,
+      error: null,
+      permissions: new Set(['payroll.read', 'salary.view']),
+      hasPerm: () => true,
+      refreshProfile: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([
+      {
+        id: 'p1',
+        label: '2026-12',
+        period_start: '2026-12-01',
+        period_end: '2026-12-31',
+        status: 'draft',
+        employee_count: 1,
+        gross_total: '3846.15',
+        net_total: '3846.15',
+        paid_total: '0.00',
+      },
+    ]);
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ToastProvider>
+              <PayrollPeriodsPage />
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('2026-12')).toBeInTheDocument();
+      });
+      for (const th of screen.getAllByRole('columnheader')) {
+        expect(th.className).toContain('text-center');
+      }
+      expect(screen.getByText('2026-12').closest('td')?.className).toContain('text-center');
     } finally {
       authSpy.mockRestore();
       rpcSpy.mockRestore();

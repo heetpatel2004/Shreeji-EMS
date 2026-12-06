@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock, Wrench } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate } from 'react-router';
@@ -14,6 +14,7 @@ import {
   Input,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { callApiRpc } from '@/lib/api-rpc';
 import { getSupabaseClient } from '@/lib/supabase';
 
 const loginSchema = z.object({
@@ -24,7 +25,7 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const { status, error: sessionError, refreshProfile, devLogin } = useAuth();
+  const { status, error: sessionError, refreshProfile } = useAuth();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
@@ -63,6 +64,12 @@ export function LoginPage() {
       // Generic message prevents account enumeration (TRD §4.1)
       setSubmitError('Invalid email or password.');
       return;
+    }
+
+    try {
+      await callApiRpc('record_login');
+    } catch {
+      // Best-effort login timestamp/audit capture
     }
 
     await refreshProfile();
@@ -119,27 +126,6 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
-
-          {import.meta.env.DEV && devLogin ? (
-            <div className="mt-5 border-t border-border pt-4">
-              <div className="rounded-[var(--radius-input)] border border-warning/30 bg-warning-soft p-3 text-[12px] text-text-muted">
-                <p className="font-medium text-text">Developer UI bypass</p>
-                <p className="mt-1">
-                  Skips login and MFA screens in dev mode only so you can preview routes. Backend
-                  Supabase RPCs still require an authenticated session.
-                </p>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="mt-3 w-full"
-                  onClick={devLogin}
-                >
-                  <Wrench className="h-4 w-4" strokeWidth={1.5} />
-                  Developer Login (Dev Only)
-                </Button>
-              </div>
-            </div>
-          ) : null}
         </CardContent>
       </Card>
     </div>

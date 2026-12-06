@@ -168,4 +168,58 @@ describe('Users & Roles UI', () => {
       edgeSpy.mockRestore();
     }
   });
+
+  it('formats last_login_at in IST and renders Never when null', async () => {
+    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([
+      {
+        id: 'u1',
+        email: 'nakraniheet20@gmail.com',
+        display_name: 'Heet',
+        role_id: 'r1',
+        role_name: 'owner',
+        role_display_name: 'Owner / Admin',
+        is_active: true,
+        mfa_required: true,
+        mfa_enrolled: true,
+        last_login_at: '2026-12-06T04:50:04.59393Z',
+        row_version: 1,
+        extra_permissions: [],
+      },
+      {
+        id: 'u2',
+        email: 'new@example.com',
+        display_name: 'New User',
+        role_id: 'r2',
+        role_name: 'viewer_auditor',
+        role_display_name: 'Viewer / Auditor',
+        is_active: true,
+        mfa_required: false,
+        mfa_enrolled: false,
+        last_login_at: null,
+        row_version: 1,
+        extra_permissions: [],
+      },
+    ]);
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ToastProvider>
+              <UsersListPage />
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Heet')).toBeInTheDocument();
+      });
+      expect(screen.getByText('06 Dec 2026, 10:20')).toBeInTheDocument();
+      expect(screen.getByText('Never')).toBeInTheDocument();
+    } finally {
+      rpcSpy.mockRestore();
+    }
+  });
 });

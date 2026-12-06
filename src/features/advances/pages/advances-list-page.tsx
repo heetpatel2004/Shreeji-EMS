@@ -104,12 +104,14 @@ export function AdvancesListPage() {
     {
       key: 'ref',
       header: 'Reference',
+      align: 'center',
       cell: (r) => <span className="font-mono text-[12px] text-text-muted">{r.reference}</span>,
       totalsCell: 'Totals',
     },
     {
       key: 'employee',
       header: 'Employee',
+      align: 'center',
       cell: (r) => (
         <div>
           <span className="font-medium">{r.full_name}</span>{' '}
@@ -120,6 +122,7 @@ export function AdvancesListPage() {
     {
       key: 'status',
       header: 'Status',
+      align: 'center',
       cell: (r) => (
         <Badge
           tone={
@@ -139,26 +142,27 @@ export function AdvancesListPage() {
     {
       key: 'requested_on',
       header: 'Requested',
+      align: 'center',
       cell: (r) => formatDate(r.requested_on),
     },
     {
       key: 'original',
       header: 'Original',
-      align: 'right',
+      align: 'center',
       cell: (r) => formatINR(r.amount),
       totalsCell: formatINR(totals?.original ?? '0'),
     },
     {
       key: 'recovered',
       header: 'Recovered',
-      align: 'right',
+      align: 'center',
       cell: (r) => formatINR(r.recovered),
       totalsCell: formatINR(totals?.recovered ?? '0'),
     },
     {
       key: 'outstanding',
       header: 'Outstanding',
-      align: 'right',
+      align: 'center',
       cell: (r) => <span className="font-semibold">{formatINR(r.outstanding)}</span>,
       totalsCell: formatINR(totals?.outstanding ?? '0'),
     },
@@ -170,7 +174,7 @@ export function AdvancesListPage() {
         <div>
           <h1 className="text-[24px] font-semibold tracking-tight text-text">Advances</h1>
           <p className="text-[13px] text-text-muted">
-            Only confirmed disbursements create recoverable balances (FIFO recovery at payroll).
+            Only approved payments are recovered from salary.
           </p>
         </div>
 

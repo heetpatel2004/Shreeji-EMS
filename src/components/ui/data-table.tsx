@@ -4,13 +4,21 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
+export type TableColumnAlign = 'left' | 'center' | 'right';
+
 export interface DataTableColumn<T> {
   key: string;
   header: string;
-  align?: 'left' | 'right';
+  align?: TableColumnAlign;
   cell: (row: T) => ReactNode;
   totalsCell?: ReactNode;
   className?: string;
+}
+
+function getAlignClass(align: TableColumnAlign | undefined, numeric = false): string {
+  if (align === 'right') return numeric ? 'num text-right' : 'text-right';
+  if (align === 'center') return numeric ? 'num text-center' : 'text-center';
+  return 'text-left';
 }
 
 export interface DataTablePagination {
@@ -68,7 +76,7 @@ export function DataTable<T>({
                   scope="col"
                   className={cn(
                     'h-10 px-4 font-medium whitespace-nowrap',
-                    col.align === 'right' ? 'text-right' : 'text-left',
+                    getAlignClass(col.align),
                     col.className,
                   )}
                 >
@@ -110,7 +118,7 @@ export function DataTable<T>({
                       key={col.key}
                       className={cn(
                         'px-4 py-2 whitespace-nowrap text-text',
-                        col.align === 'right' ? 'num text-right' : 'text-left',
+                        getAlignClass(col.align, true),
                         col.className,
                       )}
                     >
@@ -130,7 +138,7 @@ export function DataTable<T>({
                     key={col.key}
                     className={cn(
                       'px-4 py-2 whitespace-nowrap',
-                      col.align === 'right' ? 'num text-right' : 'text-left',
+                      getAlignClass(col.align, true),
                       col.className,
                     )}
                   >

@@ -111,9 +111,9 @@ export function AuditExplorerPage() {
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-[24px] font-semibold tracking-tight text-text">Audit Explorer</h1>
-        <p className="text-[13px] text-text-muted">
+        {/* <p className="text-[13px] text-text-muted">
           Append-only security and financial event log (AUD-01/02, E-27).
-        </p>
+        </p> */}
       </div>
 
       <Card>

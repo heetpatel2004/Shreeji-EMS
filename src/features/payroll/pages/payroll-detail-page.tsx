@@ -9,7 +9,7 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import {
@@ -17,9 +17,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   ConfirmDialog,
   DataTable,
   DatePicker,
@@ -93,6 +90,8 @@ export function PayrollDetailPage() {
   const [editLabel, setEditLabel] = useState('');
   const [editStart, setEditStart] = useState('');
   const [editEnd, setEditEnd] = useState('');
+  const [preflightOpen, setPreflightOpen] = useState(false);
+  const notifiedPreflightRef = useRef<string | null>(null);
 
   const registerQuery = useQuery({
     queryKey: ['payroll-register', id],
@@ -109,6 +108,27 @@ export function PayrollDetailPage() {
     enabled: Boolean(id),
     queryFn: () => callApiRpc<PreflightCheckResponse>('preflight_check', { p_period_id: id }),
   });
+
+  const periodStatus = registerQuery.data?.period.status;
+  useEffect(() => {
+    const isLockedPeriod =
+      !periodStatus || periodStatus === 'finalized' || periodStatus === 'closed';
+    const preflight = preflightQuery.data;
+    if (isLockedPeriod || !preflight) return;
+    const blocking = preflight.blocking_count ?? 0;
+    const warnings = preflight.warning_count ?? 0;
+    if (blocking === 0 && warnings === 0) return;
+
+    const notifyKey = `${id ?? ''}:${blocking}:${warnings}`;
+    if (notifiedPreflightRef.current === notifyKey) return;
+    notifiedPreflightRef.current = notifyKey;
+
+    notify({
+      title: `Pre-flight alert: ${blocking} blocking, ${warnings} warnings`,
+      description: 'Review blocking items in Pre-flight Details before finalizing.',
+      tone: blocking > 0 ? 'warning' : 'info',
+    });
+  }, [id, notify, periodStatus, preflightQuery.data]);
 
   const previewQuery = useQuery({
     queryKey: ['payroll-preview', previewItemId],
@@ -196,6 +216,9 @@ export function PayrollDetailPage() {
       const msg = err instanceof Error ? err.message : 'Resolve blocking issues first.';
       setWorkflowError(msg);
       invalidateAllPayroll();
+      if ((preflightQuery.data?.issues?.length ?? 0) > 0) {
+        setPreflightOpen(true);
+      }
       notify({
         title: 'Review failed',
         description: msg,
@@ -553,22 +576,29 @@ export function PayrollDetailPage() {
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{workflowError}</span>
           </div>
-          {period.period_end > todayInBusinessTZ() && !isFinalized ? (
-            <PermissionGate permission="payroll.prepare">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setEditLabel(period.label);
-                  setEditStart(period.period_start);
-                  setEditEnd(todayInBusinessTZ());
-                  setEditOpen(true);
-                }}
-              >
-                Adjust End Date to Today
+          <div className="flex flex-wrap items-center gap-2">
+            {(preflightQuery.data?.issues?.length ?? 0) > 0 ? (
+              <Button variant="secondary" size="sm" onClick={() => setPreflightOpen(true)}>
+                View Pre-flight Details
               </Button>
-            </PermissionGate>
-          ) : null}
+            ) : null}
+            {period.period_end > todayInBusinessTZ() && !isFinalized ? (
+              <PermissionGate permission="payroll.prepare">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setEditLabel(period.label);
+                    setEditStart(period.period_start);
+                    setEditEnd(todayInBusinessTZ());
+                    setEditOpen(true);
+                  }}
+                >
+                  Adjust End Date to Today
+                </Button>
+              </PermissionGate>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -578,6 +608,15 @@ export function PayrollDetailPage() {
           <Badge tone={preflightQuery.data?.blocking_count === 0 ? 'success' : 'warning'}>
             1. Attendance & Rates {preflightQuery.data?.blocking_count === 0 ? 'Ready' : 'Blocked'}
           </Badge>
+          {!isFinalized && preflightQuery.data ? (
+            <Button variant="ghost" size="sm" onClick={() => setPreflightOpen(true)}>
+              Pre-flight Details ({preflightQuery.data.blocking_count ?? 0} blocking
+              {(preflightQuery.data.warning_count ?? 0) > 0
+                ? `, ${preflightQuery.data.warning_count} warn`
+                : ''}
+              )
+            </Button>
+          ) : null}
           <span className="text-text-muted">→</span>
           <Badge tone={data.rows.length > 0 ? 'success' : 'neutral'}>
             2. Draft ({data.rows.length})
@@ -628,50 +667,6 @@ export function PayrollDetailPage() {
           />
           <KPI label="Unpaid Balance" value={formatINR(data.totals.outstanding_amount ?? '0')} />
         </div>
-      ) : null}
-
-      {/* Pre-flight Checklist (E-18) */}
-      {!isFinalized && preflightQuery.data ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Step 1: Pre-flight Checklist (E-18)</CardTitle>
-            <CardDescription>
-              {preflightQuery.data.blocking_count} blocking · {preflightQuery.data.warning_count}{' '}
-              warnings
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            {preflightQuery.data.issues.length === 0 ? (
-              <p className="text-[13px] text-success">
-                All pre-flight checks passed. Ready for review and finalization.
-              </p>
-            ) : (
-              preflightQuery.data.issues.slice(0, 10).map((issue, idx) => (
-                <div
-                  key={`${issue.type}-${idx}`}
-                  className="flex items-center justify-between gap-3 rounded-[var(--radius-badge)] border border-border px-3 py-2 text-[13px]"
-                >
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle
-                      className={
-                        issue.severity === 'blocking'
-                          ? 'h-4 w-4 text-danger'
-                          : 'h-4 w-4 text-warning'
-                      }
-                    />
-                    <span>{issue.message}</span>
-                  </div>
-                  <Link
-                    to={issue.link}
-                    className="text-[12px] font-medium text-accent hover:underline"
-                  >
-                    Fix
-                  </Link>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
       ) : null}
 
       {/* Monthly / Daily Tabs & Grid */}
@@ -921,6 +916,72 @@ export function PayrollDetailPage() {
               onClick={() => updatePeriodMutation.mutate()}
             >
               Save Period Dates
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Pre-flight Checklist Popup (E-18) */}
+      <Dialog open={preflightOpen} onOpenChange={setPreflightOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Pre-flight Checklist — {period.label}</DialogTitle>
+            <DialogDescription>
+              {preflightQuery.data?.blocking_count ?? 0} blocking ·{' '}
+              {preflightQuery.data?.warning_count ?? 0} warnings
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 flex max-h-80 flex-col gap-2 overflow-y-auto pr-1">
+            {(preflightQuery.data?.issues?.length ?? 0) === 0 ? (
+              <p className="text-[13px] text-success">
+                All pre-flight checks passed. Ready for review and finalization.
+              </p>
+            ) : (
+              (preflightQuery.data?.issues ?? []).map((issue, idx) => (
+                <div
+                  key={`${issue.type}-${idx}`}
+                  className="flex items-center justify-between gap-3 rounded-[var(--radius-badge)] border border-border px-3 py-2 text-[13px]"
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle
+                      className={
+                        issue.severity === 'blocking'
+                          ? 'h-4 w-4 shrink-0 text-danger'
+                          : 'h-4 w-4 shrink-0 text-warning'
+                      }
+                    />
+                    <span>{issue.message}</span>
+                  </div>
+                  <Link
+                    to={issue.link}
+                    onClick={() => setPreflightOpen(false)}
+                    className="shrink-0 text-[12px] font-medium text-accent hover:underline"
+                  >
+                    Fix
+                  </Link>
+                </div>
+              ))
+            )}
+          </div>
+          <DialogFooter>
+            {period.period_end > todayInBusinessTZ() && !isFinalized ? (
+              <PermissionGate permission="payroll.prepare">
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setPreflightOpen(false);
+                    setEditLabel(period.label);
+                    setEditStart(period.period_start);
+                    setEditEnd(todayInBusinessTZ());
+                    setEditOpen(true);
+                  }}
+                >
+                  Adjust End Date to Today
+                </Button>
+              </PermissionGate>
+            ) : null}
+            <Button variant="primary" onClick={() => setPreflightOpen(false)}>
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>

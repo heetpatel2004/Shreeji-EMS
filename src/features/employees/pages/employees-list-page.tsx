@@ -53,6 +53,7 @@ export function EmployeesListPage() {
     {
       key: 'code',
       header: 'Code',
+      align: 'center',
       cell: (row) => (
         <span className="font-mono text-[12px] text-text-muted">{row.employee_code}</span>
       ),
@@ -60,8 +61,9 @@ export function EmployeesListPage() {
     {
       key: 'name',
       header: 'Employee',
+      align: 'center',
       cell: (row) => (
-        <div className="flex flex-col">
+        <div className="flex flex-col items-center">
           <span className="font-medium text-text">{row.full_name}</span>
           {row.phone || row.village ? (
             <span className="text-[12px] text-text-muted">
@@ -74,6 +76,7 @@ export function EmployeesListPage() {
     {
       key: 'category',
       header: 'Category',
+      align: 'center',
       cell: (row) => (
         <Badge tone={row.category === 'monthly' ? 'accent' : 'neutral'}>
           {row.category === 'monthly' ? 'Monthly' : row.category === 'daily' ? 'Daily wage' : '—'}
@@ -85,7 +88,7 @@ export function EmployeesListPage() {
           {
             key: 'rate',
             header: 'Current Rate',
-            align: 'right' as const,
+            align: 'center' as const,
             cell: (row: EmployeeListRow) =>
               row.current_rate ? (
                 <span className="num font-medium">{formatINR(row.current_rate)}</span>
@@ -98,11 +101,13 @@ export function EmployeesListPage() {
     {
       key: 'joining_date',
       header: 'Joined',
+      align: 'center',
       cell: (row) => formatDate(row.joining_date),
     },
     {
       key: 'status',
       header: 'Status',
+      align: 'center',
       cell: (row) => (
         <Badge
           tone={

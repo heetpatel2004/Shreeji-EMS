@@ -1,16 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AuditStamp, ToastProvider } from '@/components/ui';
 import {
   AuthProvider,
   ForgotPasswordPage,
   LoginPage,
-  RequireAuth,
   RequirePermission,
   ResetPasswordPage,
-  useAuth,
 } from '@/features/auth';
 import * as authCtx from '@/features/auth/auth-context';
 
@@ -109,54 +107,9 @@ describe('Auth & Access UI', () => {
     expect(screen.getByText(/Last modified 29 Nov 2026, 15:30 IST by Admin/)).toBeInTheDocument();
   });
 
-  it('allows DEV developer login bypass and clears it on signOut', async () => {
-    window.sessionStorage.clear();
-
-    function HomeProbe() {
-      const { user, signOut } = useAuth();
-      return (
-        <div>
-          <span>{user?.display_name}</span>
-          <button type="button" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        </div>
-      );
-    }
-
-    const qc = new QueryClient();
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/login']}>
-          <ToastProvider>
-            <AuthProvider>
-              <Routes>
-                <Route path="/login" element={<LoginPage />} />
-                <Route
-                  path="/"
-                  element={
-                    <RequireAuth>
-                      <HomeProbe />
-                    </RequireAuth>
-                  }
-                />
-              </Routes>
-            </AuthProvider>
-          </ToastProvider>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Developer Login (Dev Only)' }));
-    await waitFor(() => {
-      expect(screen.getByText('Developer (bypass)')).toBeInTheDocument();
-    });
-    expect(window.sessionStorage.getItem('shreeji_ems_dev_bypass')).toBe('1');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Sign in to Shreeji EMS' })).toBeInTheDocument();
-    });
-    expect(window.sessionStorage.getItem('shreeji_ems_dev_bypass')).toBeNull();
+  it('does not expose any developer login bypass option on LoginPage', () => {
+    wrap(<LoginPage />);
+    expect(screen.queryByRole('button', { name: /Developer Login/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Developer UI bypass/i)).not.toBeInTheDocument();
   });
 });

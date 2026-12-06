@@ -1,6 +1,6 @@
 import { ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import {
   Button,
   Card,
@@ -9,20 +9,44 @@ import {
   CardHeader,
   CardTitle,
   Input,
+  Skeleton,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { callApiRpc } from '@/lib/api-rpc';
 import { getSupabaseClient } from '@/lib/supabase';
 
 export function MfaVerifyPage() {
-  const { refreshProfile, signOut } = useAuth();
+  const { status, refreshProfile, signOut } = useAuth();
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg p-4">
+        <Card className="w-full max-w-md p-6">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="mt-4 h-32 w-full" />
+        </Card>
+      </div>
+    );
+  }
+
+  if (status === 'unauthenticated') {
+    return <Navigate to="/login" replace />;
+  }
+  if (status === 'authenticated') {
+    return <Navigate to="/" replace />;
+  }
+  if (status === 'mfa_enroll_required') {
+    return <Navigate to="/mfa/enroll" replace />;
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (code.trim().length < 6) {
+    const cleanCode = code.replace(/\D/g, '');
+    if (cleanCode.length !== 6) {
       setError('Enter the 6-digit code from your authenticator app.');
       return;
     }
@@ -36,7 +60,10 @@ export function MfaVerifyPage() {
     }
 
     const { data: factorsData, error: listErr } = await client.auth.mfa.listFactors();
-    const verifiedTotp = factorsData?.totp.find((f) => f.status === 'verified');
+    const verifiedTotp =
+      factorsData?.totp.find((f) => f.status === 'verified') ??
+      factorsData?.all.find((f) => f.factor_type === 'totp' && f.status === 'verified');
+
     if (listErr || !verifiedTotp) {
       setSubmitting(false);
       void navigate('/mfa/enroll', { replace: true });
@@ -45,15 +72,24 @@ export function MfaVerifyPage() {
 
     const { error: verifyErr } = await client.auth.mfa.challengeAndVerify({
       factorId: verifiedTotp.id,
-      code: code.trim(),
+      code: cleanCode,
     });
     setSubmitting(false);
 
     if (verifyErr) {
-      setError('Invalid verification code. Please try again.');
+      setError(
+        verifyErr.message && !verifyErr.message.toLowerCase().includes('fetch')
+          ? `Verification failed: ${verifyErr.message}`
+          : 'Invalid verification code. Please try again.',
+      );
       return;
     }
 
+    try {
+      await callApiRpc('record_login');
+    } catch {
+      // Best-effort login audit stamp
+    }
     await refreshProfile();
     void navigate('/', { replace: true });
   };

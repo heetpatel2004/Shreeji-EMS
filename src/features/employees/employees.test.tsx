@@ -59,6 +59,10 @@ describe('Employees feature', () => {
       });
       expect(screen.getByText(/Anand/)).toBeInTheDocument();
       expect(screen.queryByText('Current Rate')).not.toBeInTheDocument();
+      for (const th of screen.getAllByRole('columnheader')) {
+        expect(th.className).toContain('text-center');
+      }
+      expect(screen.getByText('Aarav Patel').closest('td')?.className).toContain('text-center');
     } finally {
       authSpy.mockRestore();
       rpcSpy.mockRestore();

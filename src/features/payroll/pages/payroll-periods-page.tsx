@@ -75,22 +75,25 @@ export function PayrollPeriodsPage() {
     {
       key: 'label',
       header: 'Period',
+      align: 'center',
       cell: (p) => <span className="font-mono font-semibold text-text">{p.label}</span>,
     },
     {
       key: 'range',
       header: 'Date Range',
+      align: 'center',
       cell: (p) => `${formatDate(p.period_start)} – ${formatDate(p.period_end)}`,
     },
     {
       key: 'status',
       header: 'Status',
+      align: 'center',
       cell: (p) => <StatusBadge status={periodBadgeStatus(p.status)} />,
     },
     {
       key: 'employees',
       header: 'Employees',
-      align: 'right',
+      align: 'center',
       cell: (p) => p.employee_count,
     },
     ...(canSalary
@@ -98,19 +101,19 @@ export function PayrollPeriodsPage() {
           {
             key: 'gross',
             header: 'Gross',
-            align: 'right' as const,
+            align: 'center' as const,
             cell: (p: PayrollPeriodSummary) => (p.gross_total ? formatINR(p.gross_total) : '—'),
           },
           {
             key: 'net',
             header: 'Net Payable',
-            align: 'right' as const,
+            align: 'center' as const,
             cell: (p: PayrollPeriodSummary) => (p.net_total ? formatINR(p.net_total) : '—'),
           },
           {
             key: 'paid',
             header: 'Paid',
-            align: 'right' as const,
+            align: 'center' as const,
             cell: (p: PayrollPeriodSummary) => (p.paid_total ? formatINR(p.paid_total) : '—'),
           },
         ]

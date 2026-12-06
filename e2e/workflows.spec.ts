@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Full Website Interactive Workflows (DEV Bypass + Mocked RPCs)', () => {
+test.describe('Full Website Interactive Workflows (Mocked Auth + RPCs)', () => {
   test('attendance submission shows in Employee Profile, payroll reviews/finalizes after date edit, and advance reversal dialog works', async ({
     page,
   }) => {
@@ -9,6 +9,50 @@ test.describe('Full Website Interactive Workflows (DEV Bypass + Mocked RPCs)', (
     let periodStatus: 'draft' | 'reviewed' | 'finalized' = 'draft';
     let periodVersion = 1;
     let advanceReversed = false;
+
+    const jwtPayload = Buffer.from(
+      JSON.stringify({
+        sub: 'u-e2e',
+        role: 'authenticated',
+        aal: 'aal2',
+        exp: 4102444800,
+      }),
+    ).toString('base64url');
+    const mockJwt = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${jwtPayload}.sig`;
+
+    await page.route('**/auth/v1/**', async (route) => {
+      const url = route.request().url();
+      const fulfill = (data: unknown) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(data),
+        });
+      if (url.includes('/token')) {
+        return fulfill({
+          access_token: mockJwt,
+          token_type: 'bearer',
+          expires_in: 3600,
+          expires_at: 4102444800,
+          refresh_token: 'mock-refresh-token',
+          user: {
+            id: 'u-e2e',
+            aud: 'authenticated',
+            role: 'authenticated',
+            email: 'owner@example.com',
+          },
+        });
+      }
+      if (url.includes('/user')) {
+        return fulfill({
+          id: 'u-e2e',
+          aud: 'authenticated',
+          role: 'authenticated',
+          email: 'owner@example.com',
+        });
+      }
+      return fulfill({});
+    });
 
     await page.route('**/rest/v1/rpc/*', async (route) => {
       const url = route.request().url();
@@ -22,6 +66,41 @@ test.describe('Full Website Interactive Workflows (DEV Bypass + Mocked RPCs)', (
         });
 
       switch (fn) {
+        case 'me':
+          return fulfill({
+            id: 'u-e2e',
+            email: 'owner@example.com',
+            display_name: 'Owner User',
+            is_active: true,
+            role_id: 'role-owner',
+            role_name: 'owner',
+            role_display_name: 'Owner',
+            permissions: [
+              'employees.read',
+              'employees.write',
+              'employees.sensitive',
+              'attendance.read',
+              'attendance.write',
+              'attendance.override_holiday',
+              'advances.read',
+              'advances.write',
+              'advances.approve',
+              'payroll.read',
+              'payroll.prepare',
+              'payroll.approve',
+              'payment.record',
+              'export.run',
+              'audit.view',
+              'salary.view',
+              'users.manage',
+              'settings.manage',
+              'calendar.manage',
+            ],
+            mfa_required: true,
+            mfa_enrolled: true,
+            aal: 'aal2',
+            last_login_at: '2026-12-05T00:00:00Z',
+          });
         case 'dashboard_summary':
           return fulfill({
             as_of_ist: '2026-12-04 13:55',
@@ -220,8 +299,8 @@ test.describe('Full Website Interactive Workflows (DEV Bypass + Mocked RPCs)', (
                     {
                       type: 'missing_attendance',
                       severity: 'blocking',
-                      message: '24 unmarked scheduled day(s)',
-                      link: '/attendance/daily?date=2026-12-05',
+                      message: 'Rakesh Thakor (EMP-0001) missing attendance on 2026-12-06',
+                      link: '/attendance/daily?date=2026-12-06',
                     },
                   ]
                 : [],
@@ -265,9 +344,29 @@ test.describe('Full Website Interactive Workflows (DEV Bypass + Mocked RPCs)', (
         case 'report_run':
           return fulfill({
             report: 'attendance_consolidated',
-            generated_at_ist: '2026-12-04 12:00:00',
-            rows: [],
-            totals: {},
+            generated_at_ist: '2026-12-06 10:30:00',
+            rows: [
+              {
+                employee_id: 'e1-hidden',
+                absent_count: 0,
+                category: 'monthly',
+                employee_code: 'EMP-0001',
+                full_name: 'Rakesh Thakor',
+                half_day_count: 0,
+                holiday_override_count: 0,
+                missing_count: 0,
+                payable_days: '3.00',
+                present_count: 3,
+              },
+            ],
+            totals: {
+              payable_days: '3.00',
+              present_count: 3,
+              absent_count: 0,
+              half_day_count: 0,
+              missing_count: 0,
+              holiday_override_count: 0,
+            },
           });
         case 'get_settings':
           return fulfill({
@@ -293,9 +392,12 @@ test.describe('Full Website Interactive Workflows (DEV Bypass + Mocked RPCs)', (
       }
     });
 
-    // 0. Developer Login bypass on /login
+    // 0. Sign in via standard LoginPage with no developer bypass button present
     await page.goto('/login');
-    await page.getByRole('button', { name: 'Developer Login (Dev Only)' }).click();
+    await expect(page.getByRole('button', { name: /Developer Login/i })).toHaveCount(0);
+    await page.getByLabel('Email').fill('owner@example.com');
+    await page.getByLabel('Password').fill('StrongPassword123!');
+    await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByText('Active Employees')).toBeVisible();
 
@@ -311,9 +413,19 @@ test.describe('Full Website Interactive Workflows (DEV Bypass + Mocked RPCs)', (
     await page.getByRole('tab', { name: /Attendance/i }).click();
     await expect(page.getByText('P · Present')).toBeVisible();
 
-    // 2. Payroll detail: blocking details -> Edit Dates -> Mark Reviewed -> Finalize Payroll
+    // 2. Payroll detail: blocking details -> hidden inline preflight (popup + alert) -> Edit Dates -> Mark Reviewed -> Finalize Payroll
     await page.goto('/payroll/p1');
     await expect(page.getByText('24 unmarked scheduled day(s)').first()).toBeVisible();
+    await expect(page.getByText('Step 1: Pre-flight Checklist (E-18)')).toHaveCount(0);
+    await expect(
+      page.getByText('Rakesh Thakor (EMP-0001) missing attendance on 2026-12-06'),
+    ).toHaveCount(0);
+    await expect(page.getByText(/Pre-flight alert: 1 blocking, 0 warnings/i)).toBeVisible();
+    await page.getByRole('button', { name: /Pre-flight Details/i }).click();
+    await expect(
+      page.getByText('Rakesh Thakor (EMP-0001) missing attendance on 2026-12-06'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('button', { name: /Edit Dates/i }).click();
     await page.getByRole('button', { name: /Save/i }).click();
     await expect(page.getByRole('button', { name: /Mark Reviewed/i })).toBeEnabled();
@@ -345,6 +457,19 @@ test.describe('Full Website Interactive Workflows (DEV Bypass + Mocked RPCs)', (
 
     await page.goto('/reports');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText('Rakesh Thakor')).toBeVisible();
+    await expect(page.getByText('e1-hidden')).toHaveCount(0);
+    await expect(page.getByRole('columnheader')).toHaveText([
+      'Category',
+      'Employee Code',
+      'Full Name',
+      'Payable Days',
+      'Present Days',
+      'Absent Days',
+      'Half Days',
+      'Missing Day Count',
+      'Holiday Adjustments',
+    ]);
 
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

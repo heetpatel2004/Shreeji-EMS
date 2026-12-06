@@ -37,86 +37,16 @@ export interface AuthContextValue {
   hasPerm: (permission: PermissionKey) => boolean;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
-  /** DEV-only: bypass real auth and set a mock owner session. No-op in production builds. */
-  devLogin?: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const DEV_BYPASS_STORAGE_KEY = 'shreeji_ems_dev_bypass';
-
-/** Every permission key from TRD §6.1 — used only by the DEV bypass. */
-const ALL_PERMISSIONS: readonly PermissionKey[] = [
-  'employees.read',
-  'employees.write',
-  'employees.sensitive',
-  'attendance.read',
-  'attendance.write',
-  'attendance.override_holiday',
-  'advances.read',
-  'advances.write',
-  'advances.approve',
-  'payroll.read',
-  'payroll.prepare',
-  'payroll.approve',
-  'payment.record',
-  'export.run',
-  'audit.view',
-  'salary.view',
-  'users.manage',
-  'settings.manage',
-  'calendar.manage',
-];
-
-function isDevBypassStored(): boolean {
-  if (!import.meta.env.DEV) return false;
-  try {
-    return window.sessionStorage.getItem(DEV_BYPASS_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function setDevBypassStored(enabled: boolean): void {
-  if (!import.meta.env.DEV) return;
-  try {
-    if (enabled) {
-      window.sessionStorage.setItem(DEV_BYPASS_STORAGE_KEY, '1');
-    } else {
-      window.sessionStorage.removeItem(DEV_BYPASS_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage unavailability in restricted contexts
-  }
-}
-
-function createDevOwnerUser(): MeResponse {
-  return {
-    id: 'dev-00000000-0000-0000-0000-000000000000',
-    email: 'dev@shreeji-ems.local',
-    display_name: 'Developer (bypass)',
-    is_active: true,
-    role_id: 'dev-role',
-    role_name: 'owner',
-    role_display_name: 'Owner (dev)',
-    permissions: [...ALL_PERMISSIONS],
-    mfa_required: false,
-    mfa_enrolled: false,
-    aal: 'aal2',
-    last_login_at: new Date().toISOString(),
-  };
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const initialDevBypass = isDevBypassStored();
-  const [status, setStatus] = useState<AuthStatus>(() => {
-    if (initialDevBypass) return 'authenticated';
-    return getSupabaseClient() ? 'loading' : 'unauthenticated';
-  });
-  const [user, setUser] = useState<MeResponse | null>(() =>
-    initialDevBypass ? createDevOwnerUser() : null,
+  const [status, setStatus] = useState<AuthStatus>(() =>
+    getSupabaseClient() ? 'loading' : 'unauthenticated',
   );
+  const [user, setUser] = useState<MeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [inactivityWarnOpen, setInactivityWarnOpen] = useState(false);
 
@@ -137,7 +67,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     clearTimers();
     setInactivityWarnOpen(false);
-    setDevBypassStored(false);
     const client = getSupabaseClient();
     if (client) {
       await client.auth.signOut();
@@ -147,23 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('unauthenticated');
   }, [clearTimers, queryClient]);
 
-  const devLogin = useCallback(() => {
-    if (!import.meta.env.DEV) return;
-    clearTimers();
-    setDevBypassStored(true);
-    setError(null);
-    setUser(createDevOwnerUser());
-    setStatus('authenticated');
-  }, [clearTimers]);
-
   const refreshProfile = useCallback(async () => {
-    if (isDevBypassStored()) {
-      setError(null);
-      setUser(createDevOwnerUser());
-      setStatus('authenticated');
-      return;
-    }
-
     const client = getSupabaseClient();
     if (!client) {
       setUser(null);
@@ -273,9 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasPerm,
       refreshProfile,
       signOut,
-      ...(import.meta.env.DEV ? { devLogin } : {}),
     }),
-    [devLogin, error, hasPerm, permissions, refreshProfile, signOut, status, user],
+    [error, hasPerm, permissions, refreshProfile, signOut, status, user],
   );
 
   return (

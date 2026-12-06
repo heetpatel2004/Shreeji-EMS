@@ -141,6 +141,10 @@ export function EmployeeAttendanceTab({ employeeId }: { employeeId: string }) {
       void queryClient.invalidateQueries({ queryKey: ['attendance-grid'] });
       void queryClient.invalidateQueries({ queryKey: ['attendance-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-register'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-periods'] });
+      void queryClient.invalidateQueries({ queryKey: ['report-run'] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-payroll', employeeId] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['employee-timeline', employeeId] });
     },

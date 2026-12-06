@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui';
-import { AdvanceDetailPage } from '@/features/advances';
+import { AdvanceDetailPage, AdvancesListPage } from '@/features/advances';
 import * as authCtx from '@/features/auth/auth-context';
 import * as apiRpc from '@/lib/api-rpc';
 
@@ -92,5 +92,71 @@ describe('AdvanceDetailPage reversal dialog', () => {
         p_expected_version: 3,
       });
     });
+  });
+
+  it('centers all columns in AdvancesListPage table', async () => {
+    vi.spyOn(authCtx, 'useAuth').mockReturnValue({
+      status: 'authenticated',
+      user: null,
+      error: null,
+      permissions: new Set(['advances.read', 'salary.view']),
+      hasPerm: () => true,
+      refreshProfile: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue({
+      rows: [
+        {
+          id: 'adv1',
+          reference: 'ADV-2026-00001',
+          employee_id: 'e1',
+          employee_code: 'EMP-0001',
+          full_name: 'Rakesh Thakor',
+          amount: '150.00',
+          recovered: '0.00',
+          outstanding: '150.00',
+          requested_on: '2026-12-02',
+          disbursed_on: '2026-12-02',
+          method: 'cash',
+          disbursement_ref: 'CASH-01',
+          status: 'disbursed',
+          notes: '',
+          age_days: 4,
+          row_version: 1,
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 25,
+      totals: {
+        original: '150.00',
+        recovered: '0.00',
+        outstanding: '150.00',
+        bucket_0_30: '150.00',
+        bucket_31_60: '0.00',
+        bucket_61_90: '0.00',
+        bucket_90_plus: '0.00',
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ToastProvider>
+            <AdvancesListPage />
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('ADV-2026-00001')).toBeInTheDocument();
+    });
+    for (const th of screen.getAllByRole('columnheader')) {
+      expect(th.className).toContain('text-center');
+    }
+    expect(screen.getByText('ADV-2026-00001').closest('td')?.className).toContain('text-center');
   });
 });

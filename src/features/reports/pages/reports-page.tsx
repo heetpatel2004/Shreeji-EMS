@@ -40,13 +40,63 @@ interface ReportPreset {
   filters: Record<string, string>;
 }
 
+const HIDDEN_KEYS = new Set(['employee_id']);
+
+const ATTENDANCE_COLUMN_ORDER: readonly string[] = [
+  'category',
+  'employee_code',
+  'full_name',
+  'payable_days',
+  'present_count',
+  'absent_count',
+  'half_day_count',
+  'missing_count',
+  'holiday_override_count',
+];
+
+const COLUMN_HEADERS: Readonly<Record<string, string>> = {
+  category: 'Category',
+  employee_code: 'Employee Code',
+  full_name: 'Full Name',
+  payable_days: 'Payable Days',
+  present_count: 'Present Days',
+  absent_count: 'Absent Days',
+  half_day_count: 'Half Days',
+  missing_count: 'Missing Day Count',
+  holiday_override_count: 'Holiday Adjustments',
+};
+
+function getOrderedVisibleKeys(reportKey: string, rows: readonly ReportRow[]): string[] {
+  const rawKeys = rows[0]
+    ? Object.keys(rows[0]).filter((k) => !HIDDEN_KEYS.has(k))
+    : reportKey === 'attendance_consolidated'
+      ? [...ATTENDANCE_COLUMN_ORDER]
+      : ['employee_code', 'full_name'];
+
+  if (reportKey !== 'attendance_consolidated') {
+    return rawKeys;
+  }
+
+  return [...rawKeys].sort((a, b) => {
+    const idxA = ATTENDANCE_COLUMN_ORDER.indexOf(a);
+    const idxB = ATTENDANCE_COLUMN_ORDER.indexOf(b);
+    const rankA = idxA === -1 ? ATTENDANCE_COLUMN_ORDER.length : idxA;
+    const rankB = idxB === -1 ? ATTENDANCE_COLUMN_ORDER.length : idxB;
+    return rankA - rankB;
+  });
+}
+
+function getColumnHeader(key: string): string {
+  return COLUMN_HEADERS[key] ?? key.replaceAll('_', ' ');
+}
+
 const REPORT_OPTIONS = [
-  { value: 'attendance_consolidated', label: 'Attendance Summary' },
-  { value: 'payroll_register', label: 'Payroll Register' },
-  { value: 'unpaid_salary', label: 'Unpaid Finalized Salary' },
-  { value: 'salary_payments', label: 'Salary Payment History' },
-  { value: 'advance_ledger', label: 'Advance Ledger' },
-  { value: 'payroll_cost_by_category', label: 'Payroll Cost by Category (E-25)' },
+  { value: 'attendance_consolidated', label: 'Employee Attendance Report' },
+  { value: 'payroll_register', label: 'Employee Salary Sheet' },
+  { value: 'unpaid_salary', label: 'Pending Salary Payments' },
+  { value: 'salary_payments', label: 'Paid Salaries History' },
+  { value: 'advance_ledger', label: 'Employee Advances & Balance' },
+  { value: 'payroll_cost_by_category', label: 'Salary Cost (Monthly vs Daily)' },
 ] as const;
 
 export function ReportsPage() {
@@ -110,11 +160,13 @@ export function ReportsPage() {
       // Fallback sanitized client CSV if Edge Function isn't deployed yet
     }
     const rows = reportQuery.data?.rows ?? [];
-    const headers = rows[0] ? Object.keys(rows[0]) : [];
+    const visibleKeys = getOrderedVisibleKeys(reportKey, rows);
     const csv = [
-      headers.map((h) => exportSanitize(h)).join(','),
+      visibleKeys.map((k) => exportSanitize(getColumnHeader(k))).join(','),
       ...rows.map((r) =>
-        headers.map((h) => `"${exportSanitize(r[h] as string).replaceAll('"', '""')}"`).join(','),
+        visibleKeys
+          .map((k) => `"${exportSanitize(r[k] as string).replaceAll('"', '""')}"`)
+          .join(','),
       ),
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -127,10 +179,11 @@ export function ReportsPage() {
   };
 
   const rows = reportQuery.data?.rows ?? [];
-  const keys = rows[0] ? Object.keys(rows[0]) : ['employee_code', 'full_name'];
+  const keys = getOrderedVisibleKeys(reportKey, rows);
   const columns: readonly DataTableColumn<ReportRow>[] = keys.map((key) => ({
     key,
-    header: key.replaceAll('_', ' '),
+    header: getColumnHeader(key),
+    align: 'center',
     cell: (row) => formatCell(row[key]),
     totalsCell:
       reportQuery.data?.totals && key in reportQuery.data.totals
@@ -143,10 +196,10 @@ export function ReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[24px] font-semibold tracking-tight text-text">Reports Hub</h1>
-          <p className="text-[13px] text-text-muted">
+          {/* <p className="text-[13px] text-text-muted">
             Dataset totals reconcile with Dashboard KPIs. Exports enforce formula-injection
             protection.
-          </p>
+          </p> */}
         </div>
 
         <PermissionGate permission="export.run">
