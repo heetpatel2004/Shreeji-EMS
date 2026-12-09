@@ -154,6 +154,7 @@ export function DailyAttendancePage() {
       void queryClient.invalidateQueries({ queryKey: ['attendance-grid', workDate] });
       void queryClient.invalidateQueries({ queryKey: ['attendance-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
       void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
       void queryClient.invalidateQueries({ queryKey: ['payroll-register'] });
       void queryClient.invalidateQueries({ queryKey: ['payroll-periods'] });

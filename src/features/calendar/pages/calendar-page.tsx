@@ -99,6 +99,7 @@ export function CalendarPage() {
       void queryClient.invalidateQueries({ queryKey: ['calendar-month'] });
       void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
       void queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
     },
     onError: (err) => {
@@ -125,6 +126,7 @@ export function CalendarPage() {
       void queryClient.invalidateQueries({ queryKey: ['calendar-month'] });
       void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
       void queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
     },
     onError: (err) => {
@@ -150,6 +152,7 @@ export function CalendarPage() {
       void queryClient.invalidateQueries({ queryKey: ['calendar-month'] });
       void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
       void queryClient.invalidateQueries({ queryKey: ['employee-attendance'] });
     },
     onError: (err) => {

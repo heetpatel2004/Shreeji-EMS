@@ -1,5 +1,5 @@
 import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import {
@@ -16,33 +16,49 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth';
+import {
+  AttendanceBreakdownCard,
+  AttendanceTrendChart,
+} from '@/features/dashboard/components/attendance-charts';
+import { TopPerformersCard } from '@/features/dashboard/components/top-performers-card';
+import type {
+  AnalyticsRangePreset,
+  DashboardAttendanceAnalyticsResponse,
+  DashboardSummaryResponse,
+} from '@/features/dashboard/types';
 import { callApiRpc } from '@/lib/api-rpc';
+import { monthStartInBusinessTZ, shiftBusinessDate, todayInBusinessTZ } from '@/lib/dates';
 import { formatDate, formatINR } from '@/lib/format';
 
-interface DashboardSummaryResponse {
-  as_of_ist: string;
-  period_start: string;
-  period_end: string;
-  is_estimate: boolean;
-  active_employees: { monthly: number; daily: number; total: number };
-  today_attendance: {
-    present: number;
-    half_day: number;
-    absent: number;
-    unmarked: number;
-    completion_pct: number;
-  };
-  estimated_payroll: string | null;
-  outstanding_advances: string | null;
-  unpaid_finalized_payroll: string | null;
-  upcoming_holidays: Array<{ holiday_date: string; name: string; kind: string }>;
-  action_inbox: Array<{ priority: number; type: string; title: string; link: string }>;
+const RANGE_OPTIONS: ReadonlyArray<{ key: AnalyticsRangePreset; label: string }> = [
+  { key: '7d', label: '7D' },
+  { key: '14d', label: '14D' },
+  { key: 'mtd', label: 'This Month' },
+  { key: '30d', label: '30D' },
+];
+
+function computeAnalyticsWindow(
+  preset: AnalyticsRangePreset,
+  today: string,
+): { start: string; end: string } {
+  if (preset === '7d') return { start: shiftBusinessDate(today, -6), end: today };
+  if (preset === '14d') return { start: shiftBusinessDate(today, -13), end: today };
+  if (preset === '30d') return { start: shiftBusinessDate(today, -29), end: today };
+  return { start: monthStartInBusinessTZ(today), end: today };
 }
 
 export function DashboardPage() {
   const { hasPerm } = useAuth();
   const canSalary = hasPerm('salary.view');
+  const canAttendance = hasPerm('attendance.read');
   const [category, setCategory] = useState('');
+  const [rangePreset, setRangePreset] = useState<AnalyticsRangePreset>('mtd');
+  const today = todayInBusinessTZ();
+
+  const analyticsWindow = useMemo(
+    () => computeAnalyticsWindow(rangePreset, today),
+    [rangePreset, today],
+  );
 
   const dashQuery = useQuery({
     queryKey: ['dashboard-summary', category],
@@ -52,7 +68,24 @@ export function DashboardPage() {
       }),
   });
 
+  const analyticsQuery = useQuery({
+    queryKey: [
+      'dashboard-attendance-analytics',
+      analyticsWindow.start,
+      analyticsWindow.end,
+      category,
+    ],
+    enabled: canAttendance,
+    queryFn: () =>
+      callApiRpc<DashboardAttendanceAnalyticsResponse>('dashboard_attendance_analytics', {
+        p_start: analyticsWindow.start,
+        p_end: analyticsWindow.end,
+        p_category: category || null,
+      }),
+  });
+
   const d = dashQuery.data;
+  const analytics = analyticsQuery.data;
 
   return (
     <div className="flex flex-col gap-5">
@@ -80,8 +113,13 @@ export function DashboardPage() {
           <Button
             variant="secondary"
             size="sm"
-            isLoading={dashQuery.isFetching}
-            onClick={() => void dashQuery.refetch()}
+            isLoading={dashQuery.isFetching || analyticsQuery.isFetching}
+            onClick={() => {
+              void dashQuery.refetch();
+              if (canAttendance) {
+                void analyticsQuery.refetch();
+              }
+            }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -130,6 +168,63 @@ export function DashboardPage() {
               />
             ) : null}
           </div>
+
+          <PermissionGate permission="attendance.read">
+            <section aria-label="Attendance analytics" className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[16px] font-semibold text-text">
+                    Attendance Graphs &amp; Top Performers
+                  </h2>
+                  <p className="text-[12px] text-text-muted">
+                    Interactive trend, completion mix, and employee attendance ranking
+                  </p>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Analytics timeframe"
+                  className="inline-flex rounded-[var(--radius-input)] border border-border bg-surface p-0.5"
+                >
+                  {RANGE_OPTIONS.map((opt) => (
+                    <Button
+                      key={opt.key}
+                      type="button"
+                      size="sm"
+                      variant={rangePreset === opt.key ? 'primary' : 'ghost'}
+                      aria-pressed={rangePreset === opt.key}
+                      onClick={() => setRangePreset(opt.key)}
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              {analyticsQuery.isLoading ? (
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                  <Skeleton className="h-72 lg:col-span-2" />
+                  <Skeleton className="h-72" />
+                </div>
+              ) : analytics && analytics.summary ? (
+                <>
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                    <AttendanceTrendChart
+                      days={analytics.daily_trend ?? []}
+                      start={analytics.start}
+                      end={analytics.end}
+                    />
+                    <AttendanceBreakdownCard summary={analytics.summary} />
+                  </div>
+
+                  <TopPerformersCard
+                    topEmployees={analytics.top_employees ?? []}
+                    needsAttention={analytics.needs_attention ?? []}
+                    totalRanked={analytics.total_employees_ranked ?? 0}
+                  />
+                </>
+              ) : null}
+            </section>
+          </PermissionGate>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
             {/* Action Inbox (E-10) */}

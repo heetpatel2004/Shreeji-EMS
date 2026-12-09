@@ -113,6 +113,68 @@ test.describe('Full Website Interactive Workflows (Mocked Auth + RPCs)', () => {
             aal: 'aal1',
             last_login_at: '2026-12-05T00:00:00Z',
           });
+        case 'dashboard_attendance_analytics':
+          return fulfill({
+            start: '2026-12-01',
+            end: '2026-12-09',
+            daily_trend: [
+              {
+                work_date: '2026-12-08',
+                is_scheduled: true,
+                holiday_name: null,
+                eligible_count: 1,
+                present_count: 1,
+                half_day_count: 0,
+                absent_count: 0,
+                unmarked_count: 0,
+                holiday_override_count: 0,
+                payable_days: '1.00',
+                attendance_rate_pct: 100.0,
+              },
+              {
+                work_date: '2026-12-09',
+                is_scheduled: true,
+                holiday_name: null,
+                eligible_count: 1,
+                present_count: attendanceSavedToday ? 1 : 0,
+                half_day_count: 0,
+                absent_count: 0,
+                unmarked_count: attendanceSavedToday ? 0 : 1,
+                holiday_override_count: 0,
+                payable_days: attendanceSavedToday ? '1.00' : '0.00',
+                attendance_rate_pct: attendanceSavedToday ? 100.0 : 0.0,
+              },
+            ],
+            summary: {
+              scheduled_days: 2,
+              present_count: attendanceSavedToday ? 2 : 1,
+              half_day_count: 0,
+              absent_count: 0,
+              unmarked_count: attendanceSavedToday ? 0 : 1,
+              holiday_override_count: 0,
+              total_payable_days: attendanceSavedToday ? '2.00' : '1.00',
+              overall_attendance_pct: attendanceSavedToday ? 100.0 : 50.0,
+            },
+            total_employees_ranked: 1,
+            top_employees: [
+              {
+                employee_id: 'e1',
+                employee_code: 'EMP-0001',
+                full_name: 'Rakesh Thakor',
+                category: 'monthly',
+                scheduled_days: 2,
+                present_count: 2,
+                half_day_count: 0,
+                absent_count: 0,
+                unmarked_count: 0,
+                holiday_override_count: 0,
+                payable_days: '2.00',
+                streak_days: 2,
+                attendance_pct: 100.0,
+              },
+            ],
+            needs_attention: [],
+          });
         case 'dashboard_summary':
           return fulfill({
             as_of_ist: '2026-12-04 13:55',

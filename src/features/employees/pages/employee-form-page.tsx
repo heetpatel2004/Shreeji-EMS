@@ -155,6 +155,7 @@ export function EmployeeFormPage() {
       void queryClient.invalidateQueries({ queryKey: ['employees'] });
       void queryClient.invalidateQueries({ queryKey: ['employee-detail', res.id] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
       void navigate(`/employees/${res.id}`);
     },
     onError: (err) => {

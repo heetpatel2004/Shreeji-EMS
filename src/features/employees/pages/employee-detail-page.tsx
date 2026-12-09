@@ -144,6 +144,7 @@ export function EmployeeDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ['employees'] });
       void queryClient.invalidateQueries({ queryKey: ['employee-timeline', id] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
     },
     onError: (err) => {
       notify({
