@@ -1,4 +1,4 @@
-export type AnalyticsRangePreset = '7d' | '14d' | 'mtd' | '30d';
+export type AnalyticsRangePreset = '7d' | '14d' | 'mtd';
 
 export interface DashboardSummaryResponse {
   as_of_ist: string;

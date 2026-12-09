@@ -464,8 +464,8 @@ export function AttendanceBreakdownCard({ summary }: { summary: AttendanceAnalyt
         <CardDescription>Click or hover a segment to inspect period attendance mix</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col xl:flex-row">
-          <div className="relative h-40 w-40 shrink-0">
+        <div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col">
+          <div className="relative h-36 w-36 shrink-0">
             <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90">
               <circle
                 cx={80}
@@ -518,18 +518,19 @@ export function AttendanceBreakdownCard({ summary }: { summary: AttendanceAnalyt
                   onMouseEnter={() => setActiveKey(seg.key)}
                   onMouseLeave={() => setActiveKey(null)}
                   onClick={() => setActiveKey((prev) => (prev === seg.key ? null : seg.key))}
-                  className={`flex items-center justify-between rounded-[var(--radius-badge)] border px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+                  className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-badge)] border px-3 py-1.5 text-left text-[12px] transition-colors ${
                     isSelected
                       ? 'border-accent bg-accent-soft/60'
                       : 'border-border bg-surface hover:bg-surface-subtle'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-1.5 font-medium text-text">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium text-text">
                     <Icon className={`h-3.5 w-3.5 ${seg.textClass}`} strokeWidth={1.75} />
                     {seg.label}
                   </span>
-                  <span className="tabular-nums text-text-muted">
-                    <strong className="text-text">{seg.count}</strong> ({seg.sharePct}%)
+                  <span className="shrink-0 whitespace-nowrap tabular-nums text-text-muted">
+                    <strong className="font-semibold text-text">{seg.count}</strong> ({seg.sharePct}
+                    %)
                   </span>
                 </button>
               );

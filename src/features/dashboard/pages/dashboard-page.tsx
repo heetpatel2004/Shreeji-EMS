@@ -34,7 +34,6 @@ const RANGE_OPTIONS: ReadonlyArray<{ key: AnalyticsRangePreset; label: string }>
   { key: '7d', label: '7D' },
   { key: '14d', label: '14D' },
   { key: 'mtd', label: 'This Month' },
-  { key: '30d', label: '30D' },
 ];
 
 function computeAnalyticsWindow(
@@ -43,7 +42,6 @@ function computeAnalyticsWindow(
 ): { start: string; end: string } {
   if (preset === '7d') return { start: shiftBusinessDate(today, -6), end: today };
   if (preset === '14d') return { start: shiftBusinessDate(today, -13), end: today };
-  if (preset === '30d') return { start: shiftBusinessDate(today, -29), end: today };
   return { start: monthStartInBusinessTZ(today), end: today };
 }
 

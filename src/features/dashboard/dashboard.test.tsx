@@ -245,7 +245,8 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('Rakesh Thakor')).not.toBeInTheDocument();
     expect(screen.getByText('Mahesh Solanki')).toBeInTheDocument();
 
-    // Switching timeframe preset calls RPC with updated range
+    // Switching timeframe preset calls RPC with updated range (30D option removed)
+    expect(screen.queryByRole('button', { name: '30D' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '7D' }));
     await waitFor(() => {
       expect(rpcSpy).toHaveBeenCalledTimes(3);
