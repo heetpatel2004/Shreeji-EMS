@@ -461,7 +461,7 @@ export function AttendanceBreakdownCard({ summary }: { summary: AttendanceAnalyt
     <Card>
       <CardHeader>
         <CardTitle>Status Breakdown</CardTitle>
-        <CardDescription>Click or hover a segment to inspect period attendance mix</CardDescription>
+        {/* <CardDescription>Click or hover a segment to inspect period attendance mix</CardDescription> */}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col items-center gap-4 sm:flex-row lg:flex-col">
