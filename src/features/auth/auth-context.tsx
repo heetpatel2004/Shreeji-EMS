@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import type { MeResponse } from '@/features/auth/types';
 import { callApiRpc } from '@/lib/api-rpc';
+import { clearAllSupabaseAuthStorage, markAuthSessionUnloading } from '@/lib/auth-session';
 import { hasPermission, type PermissionKey } from '@/lib/permissions';
 import { getSupabaseClient } from '@/lib/supabase';
 
@@ -52,6 +53,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const warnTimerRef = useRef<number | null>(null);
   const logoutTimerRef = useRef<number | null>(null);
+  const statusRef = useRef<AuthStatus>(status);
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
 
   const clearTimers = useCallback(() => {
     if (warnTimerRef.current !== null) {
@@ -68,12 +74,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearTimers();
     setInactivityWarnOpen(false);
     const client = getSupabaseClient();
-    if (client) {
-      await client.auth.signOut();
+    try {
+      if (client) {
+        await client.auth.signOut();
+      }
+    } finally {
+      clearAllSupabaseAuthStorage();
+      queryClient.clear();
+      setUser(null);
+      setStatus('unauthenticated');
     }
-    queryClient.clear();
-    setUser(null);
-    setStatus('unauthenticated');
   }, [clearTimers, queryClient]);
 
   const refreshProfile = useCallback(async () => {
@@ -103,12 +113,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to verify session.';
       setError(msg.includes('ACCOUNT_INACTIVE') ? 'Your account has been deactivated.' : msg);
-      await client.auth.signOut();
-      queryClient.clear();
-      setUser(null);
-      setStatus('unauthenticated');
+      try {
+        await client.auth.signOut();
+      } finally {
+        clearAllSupabaseAuthStorage();
+        queryClient.clear();
+        setUser(null);
+        setStatus('unauthenticated');
+      }
     }
   }, [queryClient]);
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      markAuthSessionUnloading();
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && statusRef.current !== 'unauthenticated') {
+        void signOut();
+      }
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [signOut]);
 
   useEffect(() => {
     const client = getSupabaseClient();
