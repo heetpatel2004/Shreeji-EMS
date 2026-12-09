@@ -50,8 +50,33 @@ describe('session-scoped auth storage', () => {
     expect(window.sessionStorage.getItem(AUTH_UNLOAD_MARKER_KEY)).toBeNull();
   });
 
-  it('clears sessionStorage token when reopened after close (session restore / Ctrl+Shift+T)', () => {
+  it('clears sessionStorage token when reopened after close beyond grace window (Continue where you left off)', () => {
     window.sessionStorage.setItem('sb-ilnxnorfziisltvuvdtn-auth-token', '{"access_token":"stale"}');
+    markAuthSessionUnloading(100_000, window.sessionStorage);
+
+    prepareSessionScopedAuthStorage({
+      navigationType: 'navigate',
+      now: 100_000 + AUTH_RELOAD_GRACE_MS + 1,
+    });
+
+    expect(window.sessionStorage.getItem('sb-ilnxnorfziisltvuvdtn-auth-token')).toBeNull();
+    expect(window.sessionStorage.getItem(AUTH_UNLOAD_MARKER_KEY)).toBeNull();
+  });
+
+  it('clears sessionStorage token on back_forward history navigation after leaving site', () => {
+    window.sessionStorage.setItem('sb-ilnxnorfziisltvuvdtn-auth-token', '{"access_token":"stale"}');
+    markAuthSessionUnloading(100_000, window.sessionStorage);
+
+    prepareSessionScopedAuthStorage({
+      navigationType: 'back_forward',
+      now: 100_400,
+    });
+
+    expect(window.sessionStorage.getItem('sb-ilnxnorfziisltvuvdtn-auth-token')).toBeNull();
+  });
+
+  it('preserves sessionStorage token on same-tab URL navigation within grace window', () => {
+    window.sessionStorage.setItem('sb-ilnxnorfziisltvuvdtn-auth-token', '{"access_token":"live"}');
     markAuthSessionUnloading(100_000, window.sessionStorage);
 
     prepareSessionScopedAuthStorage({
@@ -59,8 +84,9 @@ describe('session-scoped auth storage', () => {
       now: 100_400,
     });
 
-    expect(window.sessionStorage.getItem('sb-ilnxnorfziisltvuvdtn-auth-token')).toBeNull();
-    expect(window.sessionStorage.getItem(AUTH_UNLOAD_MARKER_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem('sb-ilnxnorfziisltvuvdtn-auth-token')).toBe(
+      '{"access_token":"live"}',
+    );
   });
 
   it('clears sessionStorage token if reload elapsed beyond grace period', () => {
@@ -104,6 +130,7 @@ describe('session-scoped auth storage', () => {
 
     vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue({
       user_id: 'u-1',
+      login_id: 'USR-0001',
       display_name: 'Owner',
       email: 'owner@example.com',
       role_name: 'owner',

@@ -27,8 +27,7 @@ import { getSupabaseClient } from '@/lib/supabase';
 export const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 export const INACTIVITY_WARNING_MS = 28 * 60 * 1000;
 
-export type AuthStatus =
-  'loading' | 'unauthenticated' | 'mfa_enroll_required' | 'mfa_verify_required' | 'authenticated';
+export type AuthStatus = 'loading' | 'unauthenticated' | 'authenticated';
 
 export interface AuthContextValue {
   status: AuthStatus;
@@ -105,11 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await callApiRpc<MeResponse>('me');
       setError(null);
       setUser(me);
-      if (me.mfa_required && me.aal !== 'aal2') {
-        setStatus(me.mfa_enrolled ? 'mfa_verify_required' : 'mfa_enroll_required');
-      } else {
-        setStatus('authenticated');
-      }
+      setStatus('authenticated');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to verify session.';
       setError(msg.includes('ACCOUNT_INACTIVE') ? 'Your account has been deactivated.' : msg);

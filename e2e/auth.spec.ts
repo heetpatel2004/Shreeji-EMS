@@ -13,6 +13,7 @@ test.describe('Authentication & Access Boundaries (AT-01)', () => {
   test('login form validates required inputs cleanly', async ({ page }) => {
     await page.goto('/login');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByText('Enter a valid email address.')).toBeVisible();
+    await expect(page.getByText('User ID is required.')).toBeVisible();
+    await expect(page.getByText('Password is required.')).toBeVisible();
   });
 });

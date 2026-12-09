@@ -54,6 +54,17 @@ test.describe('Full Website Interactive Workflows (Mocked Auth + RPCs)', () => {
       return fulfill({});
     });
 
+    await page.route('**/functions/v1/password-login', async (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          access_token: mockJwt,
+          refresh_token: 'mock-refresh-token',
+        }),
+      }),
+    );
+
     await page.route('**/rest/v1/rpc/*', async (route) => {
       const url = route.request().url();
       const fn = url.split('/rest/v1/rpc/')[1]?.split('?')[0] ?? '';
@@ -69,7 +80,8 @@ test.describe('Full Website Interactive Workflows (Mocked Auth + RPCs)', () => {
         case 'me':
           return fulfill({
             id: 'u-e2e',
-            email: 'owner@example.com',
+            login_id: 'USR-0001',
+            email: '',
             display_name: 'Owner User',
             is_active: true,
             role_id: 'role-owner',
@@ -96,9 +108,9 @@ test.describe('Full Website Interactive Workflows (Mocked Auth + RPCs)', () => {
               'settings.manage',
               'calendar.manage',
             ],
-            mfa_required: true,
-            mfa_enrolled: true,
-            aal: 'aal2',
+            mfa_required: false,
+            mfa_enrolled: false,
+            aal: 'aal1',
             last_login_at: '2026-12-05T00:00:00Z',
           });
         case 'dashboard_summary':
@@ -395,7 +407,7 @@ test.describe('Full Website Interactive Workflows (Mocked Auth + RPCs)', () => {
     // 0. Sign in via standard LoginPage with no developer bypass button present
     await page.goto('/login');
     await expect(page.getByRole('button', { name: /Developer Login/i })).toHaveCount(0);
-    await page.getByLabel('Email').fill('owner@example.com');
+    await page.getByLabel('User ID').fill('USR-0001');
     await page.getByLabel('Password').fill('StrongPassword123!');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/$/);

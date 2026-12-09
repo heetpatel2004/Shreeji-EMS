@@ -1,16 +1,8 @@
 import { lazy, Suspense } from 'react';
-import { Outlet, Route, Routes } from 'react-router';
+import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { AppShell } from '@/app/app-shell';
 import { Skeleton } from '@/components/ui';
-import {
-  ForgotPasswordPage,
-  LoginPage,
-  MfaEnrollPage,
-  MfaVerifyPage,
-  RequireAuth,
-  RequirePermission,
-  ResetPasswordPage,
-} from '@/features/auth';
+import { ForgotPasswordPage, LoginPage, RequireAuth, RequirePermission } from '@/features/auth';
 
 const DesignShowcase = lazy(() =>
   import('@/app/design-showcase').then((m) => ({ default: m.DesignShowcase })),
@@ -94,12 +86,11 @@ function ProtectedLayout() {
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Public Auth & MFA Routes */}
+      {/* Public Auth Routes */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/mfa/enroll" element={<MfaEnrollPage />} />
-      <Route path="/mfa/verify" element={<MfaVerifyPage />} />
+      <Route path="/reset-password" element={<Navigate to="/forgot-password" replace />} />
+      <Route path="/mfa/*" element={<Navigate to="/" replace />} />
 
       {/* Dev-only design showcase */}
       {import.meta.env.DEV ? (

@@ -29,6 +29,7 @@ describe('AppShell authenticated behavior', () => {
       status: 'authenticated',
       user: {
         id: 'u1',
+        login_id: 'USR-0002',
         email: 'hr@example.com',
         display_name: 'HR Operator',
         is_active: true,

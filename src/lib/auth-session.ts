@@ -1,5 +1,5 @@
 export const AUTH_UNLOAD_MARKER_KEY = 'ems.auth.unload_at';
-export const AUTH_RELOAD_GRACE_MS = 10_000;
+export const AUTH_RELOAD_GRACE_MS = 5_000;
 
 /**
  * Returns true for Supabase Auth storage keys (`sb-<ref>-auth-token*`).
@@ -121,10 +121,12 @@ export function prepareSessionScopedAuthStorage(
       const now = options.now ?? Date.now();
       const unloadedAt = Number(unloadedAtRaw);
       const elapsedMs = Number.isFinite(unloadedAt) ? now - unloadedAt : Number.POSITIVE_INFINITY;
-      const isQuickReload =
-        navType === 'reload' && elapsedMs >= 0 && elapsedMs <= AUTH_RELOAD_GRACE_MS;
+      const isQuickInTabTransition =
+        (navType === 'reload' || navType === 'navigate') &&
+        elapsedMs >= 0 &&
+        elapsedMs <= AUTH_RELOAD_GRACE_MS;
 
-      if (!isQuickReload) {
+      if (!isQuickInTabTransition) {
         clearSupabaseAuthKeys(session);
       }
     }

@@ -1,12 +1,13 @@
-// Edge Function: admin-user-ops (TRD §4.1, §9, P1.2)
-// Actions: create_user, deactivate_user, resend_invite
-// Requires caller JWT with `users.manage` permission + AAL2.
+// Edge Function: admin-user-ops (AUTH-01, AUTH-03, TRD §4.1, §9)
+// Actions: create_user, reset_password, deactivate_user
+// Requires caller JWT with `users.manage` permission.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 interface AdminUserOpsRequest {
-  action: 'create_user' | 'deactivate_user' | 'resend_invite';
-  email?: string;
+  action: 'create_user' | 'reset_password' | 'deactivate_user';
+  login_id?: string;
+  password?: string;
   display_name?: string;
   role_name?: string;
   user_id?: string;
@@ -26,12 +27,14 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
-function resolveRedirectTo(req: Request): string | undefined {
-  const origin = (req.headers.get('origin') ?? '').trim();
-  if (origin.startsWith('http://') || origin.startsWith('https://')) {
-    return `${origin}/reset-password`;
-  }
-  return undefined;
+function buildSyntheticAuthEmail(loginId: string): string {
+  const slug =
+    loginId
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'user';
+  const suffix = crypto.randomUUID().slice(0, 8);
+  return `${slug}.${suffix}@users.shreeji-ems.com`;
 }
 
 Deno.serve(async (req: Request) => {
@@ -52,7 +55,6 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Verify caller session & permissions using caller's JWT
     const callerClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
     });
@@ -66,11 +68,11 @@ Deno.serve(async (req: Request) => {
     }
 
     const permissions = Array.isArray(meData.permissions) ? (meData.permissions as string[]) : [];
-    if (!permissions.includes('users.manage') || meData.aal !== 'aal2') {
+    if (!permissions.includes('users.manage')) {
       return jsonResponse(
         {
-          error: 'MFA_OR_PERMISSION_REQUIRED',
-          message: 'Requires users.manage permission and verified MFA (AAL2).',
+          error: 'PERMISSION_REQUIRED',
+          message: 'Requires users.manage permission.',
         },
         403,
       );
@@ -97,97 +99,78 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const redirectTo = resolveRedirectTo(req);
-
     if (payload.action === 'create_user') {
-      const email = (payload.email ?? '').trim().toLowerCase();
       const displayName = (payload.display_name ?? '').trim();
+      const loginIdInput = (payload.login_id ?? '').trim();
+      const password = payload.password ?? '';
       const roleName = (payload.role_name ?? '').trim();
 
-      if (!email || !displayName || !roleName) {
+      if (!displayName || !roleName || password.length < 8 || password.length > 128) {
         return jsonResponse(
-          { error: 'VALIDATION_ERROR', message: 'Full name, email, and role are required.' },
-          400,
-        );
-      }
-
-      // Validate role and non-duplicate profile before touching auth.users
-      const { error: validateErr } = await adminClient
-        .schema('api')
-        .rpc('edge_validate_invite', { p_role_name: roleName, p_email: email });
-
-      if (validateErr) {
-        return jsonResponse(
-          { error: 'INVITE_VALIDATION_FAILED', message: validateErr.message },
-          400,
-        );
-      }
-
-      let userId: string | null = null;
-      let delivery: 'email' | 'manual_link' = 'email';
-      let inviteLink: string | null = null;
-      let warningMessage: string | null = null;
-
-      const { data: invited, error: inviteErr } = await adminClient.auth.admin.inviteUserByEmail(
-        email,
-        {
-          data: { display_name: displayName },
-          ...(redirectTo ? { redirectTo } : {}),
-        },
-      );
-
-      if (!inviteErr && invited.user) {
-        userId = invited.user.id;
-      } else {
-        // Clean up any partial unconfirmed auth user if inviteUserByEmail aborted during SMTP send
-        const { data: orphanId } = await adminClient
-          .schema('api')
-          .rpc('edge_unconfirmed_auth_user_id', { p_email: email });
-
-        if (typeof orphanId === 'string' && orphanId) {
-          await adminClient.auth.admin.deleteUser(orphanId);
-        }
-
-        // Fall back to generating a single-use invite link when SMTP refuses external recipients
-        const { data: linkData, error: linkErr } = await adminClient.auth.admin.generateLink({
-          type: 'invite',
-          email,
-          options: {
-            data: { display_name: displayName },
-            ...(redirectTo ? { redirectTo } : {}),
+          {
+            error: 'VALIDATION_ERROR',
+            message: 'Display name, role, and a password of 8–128 characters are required.',
           },
+          400,
+        );
+      }
+
+      const { data: validated, error: validateErr } = await adminClient
+        .schema('api')
+        .rpc('edge_validate_create_user', {
+          p_role_name: roleName,
+          p_login_id: loginIdInput || null,
         });
 
-        if (linkErr || !linkData?.user) {
-          return jsonResponse(
-            {
-              error: 'INVITE_FAILED',
-              message: inviteErr?.message ?? linkErr?.message ?? 'Unable to create auth user.',
-            },
-            400,
-          );
-        }
-
-        userId = linkData.user.id;
-        delivery = 'manual_link';
-        inviteLink = linkData.properties?.action_link ?? null;
-        warningMessage = inviteErr?.message ?? 'Invite email could not be sent via SMTP.';
+      if (validateErr || !validated?.login_id) {
+        return jsonResponse(
+          {
+            error: 'USER_VALIDATION_FAILED',
+            message: validateErr?.message ?? 'Invalid user parameters.',
+          },
+          400,
+        );
       }
+
+      const canonicalLoginId = String(validated.login_id);
+      const syntheticEmail = buildSyntheticAuthEmail(canonicalLoginId);
+
+      const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
+        email: syntheticEmail,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          display_name: displayName,
+          login_id: canonicalLoginId,
+        },
+      });
+
+      if (createErr || !created.user) {
+        return jsonResponse(
+          {
+            error: 'CREATE_USER_FAILED',
+            message: createErr?.message ?? 'Unable to create user credential.',
+          },
+          400,
+        );
+      }
+
+      const userId = created.user.id;
 
       const { error: profileErr } = await adminClient
         .schema('api')
         .rpc('edge_provision_user_profile', {
           p_user_id: userId,
-          p_email: email,
+          p_login_id: canonicalLoginId,
           p_display_name: displayName,
           p_role_name: roleName,
           p_actor_id: meData.id,
           p_actor_name: meData.display_name,
-          p_reason: payload.reason ?? 'Admin invite',
+          p_reason: payload.reason ?? 'Admin created user credential',
+          p_email: '',
         });
 
       if (profileErr) {
-        // Roll back newly created auth user so retries do not hit duplicate user errors
         await adminClient.auth.admin.deleteUser(userId);
         return jsonResponse({ error: 'PROFILE_CREATE_FAILED', message: profileErr.message }, 500);
       }
@@ -195,12 +178,67 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(
         {
           user_id: userId,
-          status: 'invited',
-          delivery,
-          ...(inviteLink ? { invite_link: inviteLink, warning: warningMessage } : {}),
+          login_id: canonicalLoginId,
+          status: 'active',
         },
         201,
       );
+    }
+
+    if (payload.action === 'reset_password') {
+      const targetId = (payload.user_id ?? '').trim();
+      const password = payload.password ?? '';
+      const reason = (payload.reason ?? '').trim() || 'Admin password reset';
+
+      if (!targetId || password.length < 8 || password.length > 128) {
+        return jsonResponse(
+          {
+            error: 'VALIDATION_ERROR',
+            message: 'Target user and a password of 8–128 characters are required.',
+          },
+          400,
+        );
+      }
+
+      const { data: summary, error: sumErr } = await adminClient
+        .schema('api')
+        .rpc('edge_profile_summary', { p_user_id: targetId });
+
+      if (sumErr || !summary?.id) {
+        return jsonResponse({ error: 'NOT_FOUND', message: 'User profile not found.' }, 404);
+      }
+
+      const { error: updateErr } = await adminClient.auth.admin.updateUserById(targetId, {
+        password,
+      });
+
+      if (updateErr) {
+        return jsonResponse({ error: 'PASSWORD_RESET_FAILED', message: updateErr.message }, 400);
+      }
+
+      if (targetId !== meData.id) {
+        await adminClient.auth.admin.signOut(targetId, 'global');
+      }
+
+      await adminClient.schema('api').rpc('edge_record_audit_event', {
+        p_actor_id: meData.id,
+        p_actor_name: meData.display_name,
+        p_action: 'user.password_reset',
+        p_entity_type: 'profile',
+        p_entity_id: targetId,
+        p_after_data: {
+          login_id: summary.login_id,
+          sessions_revoked: targetId !== meData.id,
+        },
+        p_reason: reason,
+        p_ip: null,
+      });
+
+      return jsonResponse({
+        user_id: targetId,
+        login_id: summary.login_id,
+        status: 'password_reset',
+      });
     }
 
     if (payload.action === 'deactivate_user') {
@@ -237,38 +275,6 @@ Deno.serve(async (req: Request) => {
 
       await adminClient.auth.admin.signOut(targetId, 'global');
       return jsonResponse({ user_id: targetId, status: 'deactivated' });
-    }
-
-    if (payload.action === 'resend_invite') {
-      const email = (payload.email ?? '').trim().toLowerCase();
-      if (!email) {
-        return jsonResponse({ error: 'VALIDATION_ERROR', message: 'Email is required.' }, 400);
-      }
-      const { error: resendErr } = await adminClient.auth.admin.inviteUserByEmail(
-        email,
-        redirectTo ? { redirectTo } : undefined,
-      );
-      if (!resendErr) {
-        return jsonResponse({ email, status: 'resent', delivery: 'email' });
-      }
-      const { data: linkData, error: linkErr } = await adminClient.auth.admin.generateLink({
-        type: 'invite',
-        email,
-        options: redirectTo ? { redirectTo } : undefined,
-      });
-      if (linkErr || !linkData?.properties?.action_link) {
-        return jsonResponse(
-          { error: 'RESEND_FAILED', message: resendErr.message || linkErr?.message },
-          400,
-        );
-      }
-      return jsonResponse({
-        email,
-        status: 'resent',
-        delivery: 'manual_link',
-        invite_link: linkData.properties.action_link,
-        warning: resendErr.message,
-      });
     }
 
     return jsonResponse({ error: 'UNSUPPORTED_ACTION', message: 'Unsupported action.' }, 400);

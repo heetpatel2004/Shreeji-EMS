@@ -700,7 +700,7 @@ export function PayrollDetailPage() {
         open={finalizeOpen}
         onOpenChange={setFinalizeOpen}
         title={`Finalize Payroll — ${period.label}`}
-        description="Finalizing locks attendance and rate snapshots, posts FIFO advance recoveries atomically, and requires MFA (AAL2)."
+        description="Finalizing locks attendance and rate snapshots and posts FIFO advance recoveries atomically."
         entityLabel={`${period.label} — ${data.rows.length} employees`}
         amountLabel={`Net: ${formatINR(data.totals.net ?? '0')} (Gross: ${formatINR(data.totals.gross ?? '0')})`}
         confirmLabel="Finalize & Lock Payroll"

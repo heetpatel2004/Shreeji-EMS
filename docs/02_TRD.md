@@ -72,13 +72,12 @@ Off-host backup: GitHub Actions nightly pg_dump → encrypted object storage
 ## 4. Security design
 
 ### 4.1 Authentication (AUTH-01, NFR-02)
-- Supabase Auth, email + password; **public sign-up disabled**. Users are created only by the `admin-user-ops` Edge Function (service role) invoked by a user holding `users.manage`.
-- Password policy: min 12 chars, breached-password check enabled where available; Supabase bcrypt hashing.
-- JWT expiry 1 h, refresh-token rotation on; inactivity timeout 30 min in the client (re-auth); absolute session 12 h.
-- **MFA (TOTP)** required for roles with `payroll.approve`, `users.manage`, `audit.view`, `export.run`; enforced in `private.require_aal2()` called by those RPCs (AAL2 claim check).
+- Supabase Auth with Admin-issued `login_id` (`USR-0001`, custom ID, or legacy email) + password; **public sign-up disabled**. Users are provisioned directly by the `admin-user-ops` Edge Function (service role) with confirmed accounts — no user email or email verification required.
+- Password policy: min 8 characters (`config.toml`), created/reset directly by an Admin (`users.manage`) via `admin-user-ops` (`create_user`, `reset_password`).
+- JWT expiry 1 h, refresh-token rotation on; client session scoped to `sessionStorage` (clears on tab/browser close); inactivity timeout 30 min in the client; rate-limited server login via `password-login`.
+- TOTP MFA (`AAL2`) enforcement is disabled per owner decision (ADR-009); authorization remains strictly enforced via server-side RBAC (`private.has_perm`), active status checks, self-escalation prevention, and append-only auditing.
 - Deactivation: `profiles.is_active=false` + Edge Function revokes all sessions (`auth.admin.signOut(userId, 'global')`). Every RPC and RLS policy checks `is_active`.
-- Password reset via Supabase email flow; generic responses to avoid account enumeration; auth rate limits tuned in `config.toml`.
-- Login success/failure events written to `audit_events` (via Auth hook / Edge Function webhook); `profiles.last_login_at` updated on success.
+- Login success/failure events written to `audit_events` (`record_login` and `password-login` / `auth-events`); `profiles.last_login_at` updated on success.
 
 ### 4.2 Authorization (AUTH-02) — deny by default
 - Tables: `ALTER TABLE … ENABLE ROW LEVEL SECURITY; FORCE ROW LEVEL SECURITY;` and **no policy = no access**.
@@ -260,6 +259,7 @@ Golden test data lives in `supabase/tests/fixtures/payroll_cases.csv` and is own
 | 006 | Ledger-style reversals; no deletes of financial records |
 | 007 | Optimistic concurrency with `row_version` |
 | 008 | Component lines table to allow future statutory deductions |
+| 009 | Admin-issued User ID + password auth without email verification or TOTP MFA (`AAL2`), with rate-limited server login (`password-login`) |
 
 ## 14. Definition of Done (every phase)
 1. Code + migrations merged via PR with green CI. 2. New tables have RLS enabled **and** tests for each role. 3. Money/date logic has unit tests. 4. Audit events written for sensitive actions. 5. UI matches PRD §7 tokens; keyboard + screen-reader labels present. 6. No secrets, no `console.log` of PII. 7. Docs/ADR updated. 8. Phase walkthrough artifact reviewed by the owner.

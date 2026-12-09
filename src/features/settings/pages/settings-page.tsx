@@ -51,7 +51,6 @@ export function SettingsPage() {
   const [advanceCapPct, setAdvanceCapPct] = useState('100');
   const [backfillDays, setBackfillDays] = useState('31');
   const [useDepartments, setUseDepartments] = useState(false);
-  const [mfaPrivileged, setMfaPrivileged] = useState(true);
   const [reason, setReason] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -69,7 +68,6 @@ export function SettingsPage() {
       setAdvanceCapPct(String(cur.advance_cap_pct));
       setBackfillDays(String(cur.attendance_backfill_days));
       setUseDepartments(cur.use_departments);
-      setMfaPrivileged(cur.mfa_required_for_privileged);
     }, 0);
     return () => window.clearTimeout(t);
   }, [cur]);
@@ -82,7 +80,6 @@ export function SettingsPage() {
           advance_cap_pct: Number(advanceCapPct),
           attendance_backfill_days: Number(backfillDays),
           use_departments: useDepartments,
-          mfa_required_for_privileged: mfaPrivileged,
         },
         p_reason: reason.trim(),
       }),
@@ -158,20 +155,7 @@ export function SettingsPage() {
                 onChange={(e) => setUseDepartments(e.target.checked)}
                 className="h-4 w-4 accent-accent"
               />
-              <span>Enable optional departments field across Employees & Reports</span>
-            </label>
-
-            <label className="flex cursor-pointer items-center gap-2.5 text-[13px]">
-              <input
-                type="checkbox"
-                checked={mfaPrivileged}
-                onChange={(e) => setMfaPrivileged(e.target.checked)}
-                className="h-4 w-4 accent-accent"
-              />
-              <span>
-                Require MFA (AAL2) for privileged actions (payroll.approve, users.manage,
-                audit.view, export.run)
-              </span>
+              <span>Enable optional departments field across Employees &amp; Reports</span>
             </label>
 
             <Textarea
@@ -212,6 +196,10 @@ export function SettingsPage() {
             <div className="flex items-center justify-between">
               <span className="text-text-muted">Audit Trail</span>
               <Badge tone="success">Append-only</Badge>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-text-muted">Sign-in Method</span>
+              <Badge tone="accent">User ID + Password</Badge>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-text-muted">Public Sign-up</span>

@@ -1,5 +1,6 @@
 export interface MeResponse {
   id: string;
+  login_id: string;
   email: string;
   display_name: string;
   is_active: boolean;
@@ -15,6 +16,7 @@ export interface MeResponse {
 
 export interface ManagedUser {
   id: string;
+  login_id: string;
   email: string;
   display_name: string;
   role_id: string;

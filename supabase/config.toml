@@ -38,8 +38,8 @@ refresh_token_reuse_interval = 10
 # Public sign-ups disabled (AUTH-01)
 enable_signup = false
 enable_anonymous_sign_ins = false
-minimum_password_length = 12
-password_requirements = "lower_upper_letters_digits_symbols"
+minimum_password_length = 8
+password_requirements = ""
 
 [auth.mfa]
 max_enrolled_factors = 10

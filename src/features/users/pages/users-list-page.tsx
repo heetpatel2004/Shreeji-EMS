@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { formatInTimeZone } from 'date-fns-tz';
-import { Copy, Shield, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { Copy, Eye, EyeOff, RefreshCw, Shield, UserPlus } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
@@ -23,28 +23,40 @@ import {
   type DataTableColumn,
 } from '@/components/ui';
 import type { ManagedUser } from '@/features/auth/types';
-import { callApiRpc } from '@/lib/api-rpc';
-import { invokeEdgeFunction } from '@/lib/api-rpc';
+import { formatLoginCredentials, generateReadablePassword } from '@/features/users/utils';
+import { callApiRpc, invokeEdgeFunction } from '@/lib/api-rpc';
 import { BUSINESS_TIMEZONE } from '@/lib/dates';
 
-const inviteSchema = z.object({
-  display_name: z.string().trim().min(2, 'Display name is required.'),
-  email: z.string().trim().email('Enter a valid email address.'),
+const createUserSchema = z.object({
+  display_name: z.string().trim().min(2, 'Full name is required.'),
+  login_id: z
+    .string()
+    .trim()
+    .regex(
+      /^[A-Za-z0-9._-]{3,40}$/,
+      'User ID must be 3–40 characters (letters, numbers, ., _, or -).',
+    ),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(128, 'Password cannot exceed 128 characters.'),
   role_name: z.enum(['owner', 'hr_operator', 'payroll_approver', 'viewer_auditor']),
 });
 
-type InviteValues = z.infer<typeof inviteSchema>;
+type CreateUserValues = z.infer<typeof createUserSchema>;
 
 export function UsersListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const [search, setSearch] = useState('');
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [manualInvite, setManualInvite] = useState<{
-    email: string;
-    link: string;
-    warning?: string;
+  const [createOpen, setCreateOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(true);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    displayName: string;
+    roleName: string;
+    loginId: string;
+    password: string;
   } | null>(null);
 
   const usersQuery = useQuery({
@@ -52,52 +64,80 @@ export function UsersListPage() {
     queryFn: () => callApiRpc<ManagedUser[]>('list_users'),
   });
 
+  const nextIdQuery = useQuery({
+    queryKey: ['next-user-login-id'],
+    queryFn: () => callApiRpc<string>('next_user_login_id'),
+    enabled: createOpen,
+  });
+
   const {
     register,
     handleSubmit,
     reset,
+    getValues,
+    setValue,
     formState: { errors },
-  } = useForm<InviteValues>({
-    resolver: zodResolver(inviteSchema),
-    defaultValues: { display_name: '', email: '', role_name: 'hr_operator' },
+  } = useForm<CreateUserValues>({
+    resolver: zodResolver(createUserSchema),
+    defaultValues: {
+      display_name: '',
+      login_id: '',
+      password: '',
+      role_name: 'hr_operator',
+    },
   });
 
-  const inviteMutation = useMutation({
-    mutationFn: async (values: InviteValues) =>
+  useEffect(() => {
+    if (!createOpen) return;
+    if (nextIdQuery.data && !getValues('login_id')) {
+      setValue('login_id', nextIdQuery.data, { shouldValidate: false });
+    }
+    if (!getValues('password')) {
+      setValue('password', generateReadablePassword(), { shouldValidate: false });
+    }
+  }, [createOpen, getValues, nextIdQuery.data, setValue]);
+
+  const createMutation = useMutation({
+    mutationFn: async (values: CreateUserValues) =>
       invokeEdgeFunction<{
         user_id: string;
-        delivery?: 'email' | 'manual_link';
-        invite_link?: string;
-        warning?: string;
+        login_id: string;
+        status: string;
       }>('admin-user-ops', {
         action: 'create_user',
-        ...values,
+        display_name: values.display_name,
+        login_id: values.login_id,
+        password: values.password,
+        role_name: values.role_name,
       }),
     onSuccess: (res, variables) => {
-      setInviteOpen(false);
-      reset();
+      setCreateOpen(false);
+      reset({
+        display_name: '',
+        login_id: '',
+        password: '',
+        role_name: 'hr_operator',
+      });
       void queryClient.invalidateQueries({ queryKey: ['users'] });
+      void queryClient.invalidateQueries({ queryKey: ['next-user-login-id'] });
 
-      if (res.delivery === 'manual_link' && res.invite_link) {
-        setManualInvite({
-          email: variables.email,
-          link: res.invite_link,
-          warning: res.warning,
-        });
-        notify({
-          title: 'User created (SMTP skipped)',
-          description: 'Copy the one-time setup link shown to complete onboarding.',
-          tone: 'warning',
-        });
-        return;
-      }
+      setCreatedCredentials({
+        displayName: variables.display_name.trim(),
+        roleName: variables.role_name,
+        loginId: res.login_id || variables.login_id.trim(),
+        password: variables.password,
+      });
 
-      notify({ title: 'User invited', description: 'Invitation email sent.', tone: 'success' });
+      notify({
+        title: 'User credential created',
+        description: `${variables.display_name.trim()} can sign in immediately with User ID ${res.login_id || variables.login_id.trim()}.`,
+        tone: 'success',
+      });
     },
     onError: (err) => {
       notify({
-        title: 'Invite failed',
-        description: err instanceof Error ? err.message : 'Unable to invite user.',
+        title: 'User creation failed',
+        description: err instanceof Error ? err.message : 'Unable to create user credential.',
         tone: 'danger',
       });
     },
@@ -108,6 +148,7 @@ export function UsersListPage() {
     if (!q) return true;
     return (
       u.display_name.toLowerCase().includes(q) ||
+      (u.login_id ?? '').toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
       u.role_display_name.toLowerCase().includes(q)
     );
@@ -120,7 +161,10 @@ export function UsersListPage() {
       cell: (u) => (
         <div className="flex flex-col">
           <span className="font-medium text-text">{u.display_name}</span>
-          <span className="text-[12px] text-text-muted">{u.email}</span>
+          <span className="font-mono text-[12px] text-text-muted">
+            {u.login_id}
+            {u.email ? ` · ${u.email}` : ''}
+          </span>
         </div>
       ),
     },
@@ -139,15 +183,6 @@ export function UsersListPage() {
       ),
     },
     {
-      key: 'mfa',
-      header: 'MFA',
-      cell: (u) => (
-        <Badge tone={u.mfa_enrolled ? 'success' : 'warning'}>
-          {u.mfa_enrolled ? 'Enrolled' : 'Pending'}
-        </Badge>
-      ),
-    },
-    {
       key: 'last_login',
       header: 'Last login (IST)',
       cell: (u) =>
@@ -161,9 +196,9 @@ export function UsersListPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Users & Roles</h1>
+          <h1 className="text-[24px] font-semibold tracking-tight text-text">Users &amp; Roles</h1>
           <p className="text-[13px] text-text-muted">
-            Manage team accounts, role assignments, and separately assignable privileges.
+            Create user ID credentials, reset passwords, and manage role assignments.
           </p>
         </div>
 
@@ -175,35 +210,104 @@ export function UsersListPage() {
             </Button>
           </Link>
 
-          <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+          <Dialog
+            open={createOpen}
+            onOpenChange={(open) => {
+              setCreateOpen(open);
+              if (!open) {
+                reset({ display_name: '', login_id: '', password: '', role_name: 'hr_operator' });
+              }
+            }}
+          >
             <DialogTrigger asChild>
               <Button variant="primary">
                 <UserPlus className="h-4 w-4" strokeWidth={1.5} />
-                Invite User
+                Create User
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Invite team user</DialogTitle>
+                <DialogTitle>Create user credential</DialogTitle>
                 <DialogDescription>
-                  Sends an invite email and provisions an active profile with the chosen role.
+                  Assign a User ID, password, and role. The account is active immediately without
+                  email verification.
                 </DialogDescription>
               </DialogHeader>
               <form
-                onSubmit={(e) => void handleSubmit((vals) => inviteMutation.mutate(vals))(e)}
+                onSubmit={(e) => void handleSubmit((vals) => createMutation.mutate(vals))(e)}
                 className="mt-4 flex flex-col gap-4"
               >
                 <Input
                   label="Full name"
+                  placeholder="e.g. Dhruv Patel"
                   error={errors.display_name?.message}
                   {...register('display_name')}
                 />
-                <Input
-                  label="Work email"
-                  type="email"
-                  error={errors.email?.message}
-                  {...register('email')}
-                />
+
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <Input
+                      label="User ID"
+                      placeholder="e.g. USR-0004"
+                      className="font-mono"
+                      helperText="3–40 characters (letters, numbers, ., _, or -)."
+                      error={errors.login_id?.message}
+                      {...register('login_id')}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="mb-0.5 shrink-0"
+                    onClick={() => {
+                      if (nextIdQuery.data) {
+                        setValue('login_id', nextIdQuery.data, { shouldValidate: true });
+                      }
+                    }}
+                  >
+                    Auto ID
+                  </Button>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <Input
+                        label="Password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        helperText="Minimum 8 characters."
+                        error={errors.password?.message}
+                        {...register('password')}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="mb-0.5 shrink-0"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                      ) : (
+                        <Eye className="h-4 w-4" strokeWidth={1.5} />
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="mb-0.5 shrink-0"
+                      onClick={() =>
+                        setValue('password', generateReadablePassword(), { shouldValidate: true })
+                      }
+                    >
+                      <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
+                      Generate
+                    </Button>
+                  </div>
+                </div>
+
                 <Select
                   label="Role"
                   error={errors.role_name?.message}
@@ -217,14 +321,15 @@ export function UsersListPage() {
                 />
                 <DialogFooter>
                   <Button
+                    type="button"
                     variant="secondary"
-                    onClick={() => setInviteOpen(false)}
-                    disabled={inviteMutation.isPending}
+                    onClick={() => setCreateOpen(false)}
+                    disabled={createMutation.isPending}
                   >
                     Cancel
                   </Button>
-                  <Button type="submit" isLoading={inviteMutation.isPending}>
-                    Send Invite
+                  <Button type="submit" isLoading={createMutation.isPending}>
+                    Create Credential
                   </Button>
                 </DialogFooter>
               </form>
@@ -236,7 +341,7 @@ export function UsersListPage() {
       <div className="max-w-sm">
         <Input
           aria-label="Search users"
-          placeholder="Search by name, email, or role…"
+          placeholder="Search by name, User ID, or role…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -252,38 +357,52 @@ export function UsersListPage() {
       />
 
       <Dialog
-        open={manualInvite !== null}
+        open={createdCredentials !== null}
         onOpenChange={(open) => {
-          if (!open) setManualInvite(null);
+          if (!open) setCreatedCredentials(null);
         }}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>One-time setup link for {manualInvite?.email}</DialogTitle>
+            <DialogTitle>User credentials ready</DialogTitle>
             <DialogDescription>
-              The account was created, but Supabase could not send the invite email (
-              {manualInvite?.warning ?? 'SMTP limit or restriction'}). Share this one-time link with
-              the user so they can set their password.
+              Share this User ID and password with {createdCredentials?.displayName}. They can sign
+              in immediately without email verification or authenticator codes.
             </DialogDescription>
           </DialogHeader>
-          <div className="mt-3 rounded-[var(--radius-input)] border border-border bg-surface-subtle p-3">
-            <p className="break-all font-mono text-[12px] text-text">{manualInvite?.link}</p>
-          </div>
+          {createdCredentials ? (
+            <div className="mt-3 flex flex-col gap-2 rounded-[var(--radius-input)] border border-border bg-surface-subtle p-3 text-[13px]">
+              <div className="flex items-center justify-between">
+                <span className="text-text-muted">User ID</span>
+                <span className="font-mono font-semibold text-text">
+                  {createdCredentials.loginId}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-text-muted">Password</span>
+                <span className="font-mono font-semibold text-text">
+                  {createdCredentials.password}
+                </span>
+              </div>
+            </div>
+          ) : null}
           <DialogFooter className="mt-4">
-            <Button variant="secondary" onClick={() => setManualInvite(null)}>
-              Close
+            <Button variant="secondary" onClick={() => setCreatedCredentials(null)}>
+              Done
             </Button>
             <Button
               variant="primary"
               onClick={() => {
-                if (manualInvite?.link && navigator.clipboard) {
-                  void navigator.clipboard.writeText(manualInvite.link);
-                  notify({ title: 'Invite link copied', tone: 'success' });
+                if (createdCredentials && navigator.clipboard) {
+                  void navigator.clipboard.writeText(
+                    formatLoginCredentials(createdCredentials.loginId, createdCredentials.password),
+                  );
+                  notify({ title: 'Login credentials copied', tone: 'success' });
                 }
               }}
             >
               <Copy className="h-4 w-4" strokeWidth={1.5} />
-              Copy Setup Link
+              Copy Credentials
             </Button>
           </DialogFooter>
         </DialogContent>

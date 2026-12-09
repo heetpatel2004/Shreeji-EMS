@@ -1,6 +1,6 @@
 // Edge Function: export-report (TRD §4.3, §9, P6.3, REP-04)
 // Calls api.report_run using caller's JWT (RLS/permissions enforced), sanitizes CSV formula triggers,
-// enforces export.run + AAL2 and 10/hour/user rate limit, and writes audit event.
+// enforces export.run and 10/hour/user rate limit, and writes audit event.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -41,8 +41,8 @@ Deno.serve(async (req: Request) => {
 
   const { data: meData, error: meErr } = await caller.schema('api').rpc('me');
   const perms = Array.isArray(meData?.permissions) ? (meData.permissions as string[]) : [];
-  if (meErr || !perms.includes('export.run') || meData?.aal !== 'aal2') {
-    return new Response(JSON.stringify({ error: 'MFA_OR_EXPORT_PERM_REQUIRED' }), {
+  if (meErr || !perms.includes('export.run')) {
+    return new Response(JSON.stringify({ error: 'EXPORT_PERM_REQUIRED' }), {
       status: 403,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });

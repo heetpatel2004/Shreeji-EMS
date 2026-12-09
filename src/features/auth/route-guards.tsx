@@ -23,14 +23,6 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
-  if (status === 'mfa_enroll_required') {
-    return <Navigate to="/mfa/enroll" replace />;
-  }
-
-  if (status === 'mfa_verify_required') {
-    return <Navigate to="/mfa/verify" replace />;
-  }
-
   return <>{children}</>;
 }
 

@@ -185,7 +185,9 @@ export function AppShell({ children }: AppShellProps) {
                   strokeWidth={1.5}
                 />
                 <span className="hidden font-medium text-text sm:inline">
-                  {user ? `${user.display_name} (${user.role_display_name})` : 'Guest'}
+                  {user
+                    ? `${user.display_name}${user.login_id ? ` (${user.login_id})` : ''} · ${user.role_display_name}`
+                    : 'Guest'}
                 </span>
               </div>
               {user ? (

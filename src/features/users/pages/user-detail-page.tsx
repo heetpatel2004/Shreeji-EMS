@@ -1,4 +1,4 @@
-import { ArrowLeft, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Copy, Eye, EyeOff, KeyRound, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
   ConfirmDialog,
+  Input,
   Select,
   Skeleton,
   Textarea,
@@ -18,6 +19,7 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import type { ManagedUser } from '@/features/auth/types';
+import { formatLoginCredentials, generateReadablePassword } from '@/features/users/utils';
 import { callApiRpc, invokeEdgeFunction } from '@/lib/api-rpc';
 
 const EXTRA_PRIVILEGES = [
@@ -32,6 +34,7 @@ type PendingAction =
   | { kind: 'role'; roleName: string; reason: string }
   | { kind: 'permissions'; keys: string[]; reason: string }
   | { kind: 'active'; nextActive: boolean; reason: string }
+  | { kind: 'reset_password'; password: string; reason: string }
   | null;
 
 export function UserDetailPage() {
@@ -50,6 +53,12 @@ export function UserDetailPage() {
   const [selectedRole, setSelectedRole] = useState<string>('');
   const [selectedExtra, setSelectedExtra] = useState<string[] | null>(null);
   const [reason, setReason] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(true);
+  const [lastResetCredentials, setLastResetCredentials] = useState<{
+    loginId: string;
+    password: string;
+  } | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
 
   const isSelf = Boolean(currentUser && targetUser && currentUser.id === targetUser.id);
@@ -139,6 +148,42 @@ export function UserDetailPage() {
     },
   });
 
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (input: { password: string; reason: string }) => {
+      if (!targetUser) throw new Error('User not found');
+      return invokeEdgeFunction<{ user_id: string; login_id: string; status: string }>(
+        'admin-user-ops',
+        {
+          action: 'reset_password',
+          user_id: targetUser.id,
+          password: input.password,
+          reason: input.reason,
+        },
+      );
+    },
+    onSuccess: (res, variables) => {
+      notify({
+        title: 'Password updated',
+        description: `New password saved for ${res.login_id ?? targetUser?.login_id}.`,
+        tone: 'success',
+      });
+      setLastResetCredentials({
+        loginId: res.login_id || targetUser?.login_id || '',
+        password: variables.password,
+      });
+      setNewPassword('');
+      setPending(null);
+      setReason('');
+    },
+    onError: (err) => {
+      notify({
+        title: 'Password reset failed',
+        description: err instanceof Error ? err.message : 'Unable to reset password.',
+        tone: 'danger',
+      });
+    },
+  });
+
   if (usersQuery.isLoading) {
     return (
       <div className="flex flex-col gap-4">
@@ -183,7 +228,10 @@ export function UserDetailPage() {
               {targetUser.is_active ? 'Active' : 'Inactive'}
             </Badge>
           </div>
-          <p className="text-[13px] text-text-muted">{targetUser.email}</p>
+          <p className="font-mono text-[13px] text-text-muted">
+            {targetUser.login_id}
+            {targetUser.email ? ` · ${targetUser.email}` : ''}
+          </p>
         </div>
       </div>
 
@@ -287,49 +335,153 @@ export function UserDetailPage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Account Status</CardTitle>
-          <CardDescription>
-            Deactivating immediately revokes active sessions and blocks all API/RLS access.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button
-            variant={targetUser.is_active ? 'danger' : 'primary'}
-            disabled={isSelf || !trimmedReason}
-            onClick={() =>
-              setPending({
-                kind: 'active',
-                nextActive: !targetUser.is_active,
-                reason: trimmedReason,
-              })
-            }
-          >
-            {targetUser.is_active ? 'Deactivate User' : 'Reactivate User'}
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Account Status</CardTitle>
+            <CardDescription>
+              Deactivating immediately revokes active sessions and blocks all API/RLS access.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              variant={targetUser.is_active ? 'danger' : 'primary'}
+              disabled={isSelf || !trimmedReason}
+              onClick={() =>
+                setPending({
+                  kind: 'active',
+                  nextActive: !targetUser.is_active,
+                  reason: trimmedReason,
+                })
+              }
+            >
+              {targetUser.is_active ? 'Deactivate User' : 'Reactivate User'}
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-accent" strokeWidth={1.5} />
+              <CardTitle>Password Management</CardTitle>
+            </div>
+            <CardDescription>
+              Set a new password directly for{' '}
+              <span className="font-mono">{targetUser.login_id}</span>. No email verification
+              required.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex items-end gap-2">
+              <div className="flex-1">
+                <Input
+                  label="New password"
+                  type={showResetPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  placeholder="Minimum 8 characters"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-label={showResetPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowResetPassword((prev) => !prev)}
+              >
+                {showResetPassword ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.5} />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setNewPassword(generateReadablePassword())}
+              >
+                <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
+                Generate
+              </Button>
+            </div>
+            <div>
+              <Button
+                variant="secondary"
+                disabled={newPassword.length < 8}
+                onClick={() =>
+                  setPending({
+                    kind: 'reset_password',
+                    password: newPassword,
+                    reason: trimmedReason || 'Admin password reset',
+                  })
+                }
+              >
+                Reset Password
+              </Button>
+            </div>
+
+            {lastResetCredentials ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-input)] border border-success/30 bg-success-soft p-3 text-[12px]">
+                <div className="font-mono text-text">
+                  ID: <strong>{lastResetCredentials.loginId}</strong> · Pass:{' '}
+                  <strong>{lastResetCredentials.password}</strong>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    if (navigator.clipboard) {
+                      void navigator.clipboard.writeText(
+                        formatLoginCredentials(
+                          lastResetCredentials.loginId,
+                          lastResetCredentials.password,
+                        ),
+                      );
+                      notify({ title: 'Login credentials copied', tone: 'success' });
+                    }
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Copy
+                </Button>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      </div>
 
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => {
           if (!open) setPending(null);
         }}
-        title="Confirm access control change"
+        title={
+          pending?.kind === 'reset_password'
+            ? 'Confirm password reset'
+            : 'Confirm access control change'
+        }
         description={
           pending ? `Reason: "${pending.reason}". This change is audited immediately.` : ''
         }
-        entityLabel={`${targetUser.display_name} (${targetUser.email})`}
-        confirmLabel="Confirm Change"
+        entityLabel={`${targetUser.display_name} (${targetUser.login_id})`}
+        confirmLabel={pending?.kind === 'reset_password' ? 'Update Password' : 'Confirm Change'}
         tone={pending?.kind === 'active' && !pending.nextActive ? 'danger' : 'accent'}
-        isSubmitting={roleMutation.isPending || permsMutation.isPending || activeMutation.isPending}
+        isSubmitting={
+          roleMutation.isPending ||
+          permsMutation.isPending ||
+          activeMutation.isPending ||
+          resetPasswordMutation.isPending
+        }
         onConfirm={() => {
           if (!pending) return;
           if (pending.kind === 'role') {
             roleMutation.mutate({ roleName: pending.roleName, reason: pending.reason });
           } else if (pending.kind === 'permissions') {
             permsMutation.mutate({ keys: pending.keys, reason: pending.reason });
+          } else if (pending.kind === 'reset_password') {
+            resetPasswordMutation.mutate({ password: pending.password, reason: pending.reason });
           } else {
             activeMutation.mutate({ nextActive: pending.nextActive, reason: pending.reason });
           }

@@ -1,28 +1,33 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui';
 import * as authCtx from '@/features/auth/auth-context';
 import { RolesMatrixPage, UserDetailPage, UsersListPage } from '@/features/users';
 import * as apiRpc from '@/lib/api-rpc';
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('Users & Roles UI', () => {
-  it('disables role, privilege, and deactivation controls on own account', async () => {
+  it('disables role, privilege, and deactivation controls on own account and allows admin password reset', async () => {
     vi.spyOn(authCtx, 'useAuth').mockReturnValue({
       status: 'authenticated',
       user: {
         id: 'self-id',
-        email: 'owner@example.com',
+        login_id: 'USR-0001',
+        email: '',
         display_name: 'Owner',
         is_active: true,
         role_id: 'r1',
         role_name: 'owner',
         role_display_name: 'Owner / Admin',
         permissions: ['users.manage'],
-        mfa_required: true,
-        mfa_enrolled: true,
-        aal: 'aal2',
+        mfa_required: false,
+        mfa_enrolled: false,
+        aal: 'aal1',
         last_login_at: null,
       },
       error: null,
@@ -35,14 +40,15 @@ describe('Users & Roles UI', () => {
     vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([
       {
         id: 'self-id',
-        email: 'owner@example.com',
+        login_id: 'USR-0001',
+        email: '',
         display_name: 'Owner',
         role_id: 'r1',
         role_name: 'owner',
         role_display_name: 'Owner / Admin',
         is_active: true,
-        mfa_required: true,
-        mfa_enrolled: true,
+        mfa_required: false,
+        mfa_enrolled: false,
         last_login_at: null,
         row_version: 1,
         extra_permissions: [],
@@ -67,6 +73,105 @@ describe('Users & Roles UI', () => {
     });
     expect(screen.getByRole('button', { name: 'Save Role Change' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Deactivate User' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reset Password' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'NewPass123' },
+    });
+    expect(screen.getByRole('button', { name: 'Reset Password' })).not.toBeDisabled();
+  });
+
+  it('resets another user password via admin-user-ops without email verification', async () => {
+    vi.spyOn(authCtx, 'useAuth').mockReturnValue({
+      status: 'authenticated',
+      user: {
+        id: 'owner-id',
+        login_id: 'USR-0001',
+        email: '',
+        display_name: 'Owner',
+        is_active: true,
+        role_id: 'r1',
+        role_name: 'owner',
+        role_display_name: 'Owner / Admin',
+        permissions: ['users.manage'],
+        mfa_required: false,
+        mfa_enrolled: false,
+        aal: 'aal1',
+        last_login_at: null,
+      },
+      error: null,
+      permissions: new Set(['users.manage']),
+      hasPerm: () => true,
+      refreshProfile: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([
+      {
+        id: 'target-id',
+        login_id: 'USR-0004',
+        email: '',
+        display_name: 'Ramesh',
+        role_id: 'r2',
+        role_name: 'hr_operator',
+        role_display_name: 'HR / Attendance Operator',
+        is_active: true,
+        mfa_required: false,
+        mfa_enrolled: false,
+        last_login_at: null,
+        row_version: 1,
+        extra_permissions: [],
+      },
+    ]);
+
+    const edgeSpy = vi.spyOn(apiRpc, 'invokeEdgeFunction').mockResolvedValue({
+      user_id: 'target-id',
+      login_id: 'USR-0004',
+      status: 'password_reset',
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/users/target-id']}>
+          <ToastProvider>
+            <Routes>
+              <Route path="/users/:id" element={<UserDetailPage />} />
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Ramesh')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText('Audit reason'), {
+      target: { value: 'User forgot password' },
+    });
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'TempPass99' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Confirm password reset')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Update Password' }));
+
+    await waitFor(() => {
+      expect(edgeSpy).toHaveBeenCalledWith('admin-user-ops', {
+        action: 'reset_password',
+        user_id: 'target-id',
+        password: 'TempPass99',
+        reason: 'User forgot password',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/TempPass99/)).toBeInTheDocument();
+    });
   });
 
   it('filters permissions in RolesMatrixPage via "Who can…?" lookup', async () => {
@@ -119,75 +224,77 @@ describe('Users & Roles UI', () => {
     expect(screen.queryByText('employees.read')).not.toBeInTheDocument();
   });
 
-  it('invites team user and shows one-time setup link if SMTP delivery falls back', async () => {
-    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([]);
+  it('creates a User ID credential without email and displays copyable login details', async () => {
+    vi.spyOn(apiRpc, 'callApiRpc').mockImplementation((fn) => {
+      if (fn === 'next_user_login_id') return Promise.resolve('USR-0004');
+      return Promise.resolve([]);
+    });
     const edgeSpy = vi.spyOn(apiRpc, 'invokeEdgeFunction').mockResolvedValue({
       user_id: 'u-new',
-      delivery: 'manual_link',
-      invite_link: 'https://example.supabase.co/auth/v1/verify?token=demo',
-      warning: 'SMTP restricted',
+      login_id: 'USR-0004',
+      status: 'active',
     });
 
-    try {
-      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      render(
-        <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <ToastProvider>
-              <UsersListPage />
-            </ToastProvider>
-          </MemoryRouter>
-        </QueryClientProvider>,
-      );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ToastProvider>
+            <UsersListPage />
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Invite User' }));
-      fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Dhruv Patel' } });
-      fireEvent.change(screen.getByLabelText('Work email'), {
-        target: { value: 'dhruv@example.com' },
-      });
-      fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'viewer_auditor' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Send Invite' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create User' }));
 
-      await waitFor(() => {
-        expect(edgeSpy).toHaveBeenCalledWith('admin-user-ops', {
-          action: 'create_user',
-          display_name: 'Dhruv Patel',
-          email: 'dhruv@example.com',
-          role_name: 'viewer_auditor',
-        });
-      });
+    await waitFor(() => {
+      expect(screen.getByLabelText('User ID')).toHaveValue('USR-0004');
+    });
 
-      await waitFor(() => {
-        expect(screen.getByText('One-time setup link for dhruv@example.com')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Dhruv Patel' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'DhruvPass88' } });
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'viewer_auditor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Credential' }));
+
+    await waitFor(() => {
+      expect(edgeSpy).toHaveBeenCalledWith('admin-user-ops', {
+        action: 'create_user',
+        display_name: 'Dhruv Patel',
+        login_id: 'USR-0004',
+        password: 'DhruvPass88',
+        role_name: 'viewer_auditor',
       });
-      expect(
-        screen.getByText('https://example.supabase.co/auth/v1/verify?token=demo'),
-      ).toBeInTheDocument();
-    } finally {
-      rpcSpy.mockRestore();
-      edgeSpy.mockRestore();
-    }
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('User credentials ready')).toBeInTheDocument();
+    });
+    expect(screen.getByText('USR-0004')).toBeInTheDocument();
+    expect(screen.getByText('DhruvPass88')).toBeInTheDocument();
   });
 
-  it('formats last_login_at in IST and renders Never when null', async () => {
-    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([
+  it('formats last_login_at in IST and renders Never when null (without MFA column)', async () => {
+    vi.spyOn(apiRpc, 'callApiRpc').mockResolvedValue([
       {
         id: 'u1',
+        login_id: 'USR-0001',
         email: 'nakraniheet20@gmail.com',
         display_name: 'Heet',
         role_id: 'r1',
         role_name: 'owner',
         role_display_name: 'Owner / Admin',
         is_active: true,
-        mfa_required: true,
-        mfa_enrolled: true,
+        mfa_required: false,
+        mfa_enrolled: false,
         last_login_at: '2026-12-06T04:50:04.59393Z',
         row_version: 1,
         extra_permissions: [],
       },
       {
         id: 'u2',
-        email: 'new@example.com',
+        login_id: 'USR-0004',
+        email: '',
         display_name: 'New User',
         role_id: 'r2',
         role_name: 'viewer_auditor',
@@ -201,25 +308,23 @@ describe('Users & Roles UI', () => {
       },
     ]);
 
-    try {
-      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      render(
-        <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <ToastProvider>
-              <UsersListPage />
-            </ToastProvider>
-          </MemoryRouter>
-        </QueryClientProvider>,
-      );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ToastProvider>
+            <UsersListPage />
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
 
-      await waitFor(() => {
-        expect(screen.getByText('Heet')).toBeInTheDocument();
-      });
-      expect(screen.getByText('06 Dec 2026, 10:20')).toBeInTheDocument();
-      expect(screen.getByText('Never')).toBeInTheDocument();
-    } finally {
-      rpcSpy.mockRestore();
-    }
+    await waitFor(() => {
+      expect(screen.getByText('Heet')).toBeInTheDocument();
+    });
+    expect(screen.getByText('USR-0004')).toBeInTheDocument();
+    expect(screen.queryByText('MFA')).not.toBeInTheDocument();
+    expect(screen.getByText('06 Dec 2026, 10:20')).toBeInTheDocument();
+    expect(screen.getByText('Never')).toBeInTheDocument();
   });
 });

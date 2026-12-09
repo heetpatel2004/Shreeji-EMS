@@ -24,7 +24,7 @@ Attendance, advances and salary are typically kept in notebooks or spreadsheets.
 | G2 | Payroll that is correct, repeatable and explainable | 100% match to approved calculation test cases (AT-04) |
 | G3 | Advances never double-recovered or lost | Ledger always reconciles (AT-05) |
 | G4 | Money-affecting actions are controlled and auditable | Every sensitive action has actor, time, reason (AUD-01) |
-| G5 | Works from anywhere, secure by default | HTTPS, deny-by-default access, MFA for privileged users |
+| G5 | Works from anywhere, secure by default | HTTPS, deny-by-default RBAC, rate-limited authentication, audit trail |
 | G6 | Month-end close in under 30 minutes | Draft → Finalized for full headcount ≤ 30 min of operator time |
 
 ### 1.4 Non-goals (initial scope, per SRS §1.1)
@@ -97,9 +97,9 @@ Priority: **P0** = must ship in v1.0 (SRS mandatory) · **P1** = high-value, shi
 ### 4.1 Access control (SRS §2)
 | ID | Feature | Pri |
 |----|---------|-----|
-| AUTH-01 | Unique accounts, login/logout, password reset, activate/deactivate, session revocation; no public sign-up | P0 |
+| AUTH-01 | Admin-issued User ID + password accounts (no public sign-up, no email required), login/logout, Admin password reset, activate/deactivate, session revocation | P0 |
 | AUTH-02 | Server-side RBAC on every operation; deny by default | P0 |
-| AUTH-03 | User/permission admin; role-change + login logging; last login; MFA (TOTP) for privileged accounts | P0 |
+| AUTH-03 | User/permission admin; role-change + login logging; last login (TOTP MFA retired per owner decision) | P0 |
 | AUTH-04 | Roles per §2 | P0 |
 | E-01 | **Permission matrix screen** — see exactly who can do what; change with confirmation and reason | P0 |
 

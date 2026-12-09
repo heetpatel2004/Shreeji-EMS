@@ -14,11 +14,11 @@ import {
   Input,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
-import { callApiRpc } from '@/lib/api-rpc';
+import { callApiRpc, invokeEdgeFunction } from '@/lib/api-rpc';
 import { getSupabaseClient } from '@/lib/supabase';
 
 const loginSchema = z.object({
-  email: z.string().trim().email('Enter a valid email address.'),
+  loginId: z.string().trim().min(1, 'User ID is required.'),
   password: z.string().min(1, 'Password is required.'),
 });
 
@@ -34,17 +34,11 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { loginId: '', password: '' },
   });
 
   if (status === 'authenticated') {
     return <Navigate to="/" replace />;
-  }
-  if (status === 'mfa_enroll_required') {
-    return <Navigate to="/mfa/enroll" replace />;
-  }
-  if (status === 'mfa_verify_required') {
-    return <Navigate to="/mfa/verify" replace />;
   }
 
   const onSubmit = async (values: LoginFormValues) => {
@@ -55,14 +49,31 @@ export function LoginPage() {
       return;
     }
 
-    const { error } = await client.auth.signInWithPassword({
-      email: values.email,
-      password: values.password,
-    });
+    try {
+      const tokens = await invokeEdgeFunction<{
+        access_token: string;
+        refresh_token: string;
+      }>('password-login', {
+        identifier: values.loginId.trim(),
+        password: values.password,
+      });
 
-    if (error) {
-      // Generic message prevents account enumeration (TRD §4.1)
-      setSubmitError('Invalid email or password.');
+      const { error: sessionErr } = await client.auth.setSession({
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+      });
+
+      if (sessionErr) {
+        setSubmitError('Invalid User ID or password.');
+        return;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('RATE_LIMITED')) {
+        setSubmitError('Too many login attempts. Please wait and try again.');
+      } else {
+        setSubmitError('Invalid User ID or password.');
+      }
       return;
     }
 
@@ -86,7 +97,8 @@ export function LoginPage() {
           </div>
           <CardTitle className="text-[20px]">Sign in to Shreeji EMS</CardTitle>
           <CardDescription>
-            Accounts are provisioned by your administrator. Public sign-up is disabled.
+            Sign in with the User ID and password issued by your administrator. Public sign-up is
+            disabled.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -101,11 +113,12 @@ export function LoginPage() {
             ) : null}
 
             <Input
-              label="Email"
-              type="email"
-              autoComplete="email"
-              error={errors.email?.message}
-              {...register('email')}
+              label="User ID"
+              type="text"
+              placeholder="e.g. USR-0001"
+              autoComplete="username"
+              error={errors.loginId?.message}
+              {...register('loginId')}
             />
 
             <Input
@@ -118,7 +131,7 @@ export function LoginPage() {
 
             <div className="flex items-center justify-between text-[13px]">
               <Link to="/forgot-password" className="font-medium text-accent hover:underline">
-                Forgot password?
+                Need password help?
               </Link>
             </div>
 
