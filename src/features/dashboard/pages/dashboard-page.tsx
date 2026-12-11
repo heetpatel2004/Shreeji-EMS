@@ -171,12 +171,12 @@ export function DashboardPage() {
             <section aria-label="Attendance analytics" className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-[16px] font-semibold text-text">
+                  {/* <h2 className="text-[16px] font-semibold text-text">
                     Attendance Graphs &amp; Top Performers
                   </h2>
                   <p className="text-[12px] text-text-muted">
                     Interactive trend, completion mix, and employee attendance ranking
-                  </p>
+                  </p> */}
                 </div>
                 <div
                   role="group"
