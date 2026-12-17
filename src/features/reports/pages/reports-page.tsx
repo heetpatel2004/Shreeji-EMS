@@ -197,7 +197,7 @@ export function ReportsPage() {
       <PageHeader
         eyebrow="Analytics & Exports"
         title="Reports Hub"
-        description="Dataset totals reconcile with Dashboard KPIs. CSV exports enforce formula-injection protection."
+        description=""
         actions={
           <PermissionGate permission="export.run">
             <Button variant="secondary" onClick={() => void handleExportCsv()}>
