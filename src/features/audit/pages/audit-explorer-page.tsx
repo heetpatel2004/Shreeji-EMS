@@ -14,6 +14,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   Input,
+  PageHeader,
   Select,
   type DataTableColumn,
 } from '@/components/ui';
@@ -109,15 +110,14 @@ export function AuditExplorerPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-[24px] font-semibold tracking-tight text-text">Audit Explorer</h1>
-        {/* <p className="text-[13px] text-text-muted">
-          Append-only security and financial event log (AUD-01/02, E-27).
-        </p> */}
-      </div>
+      <PageHeader
+        eyebrow="Security & Integrity"
+        title="Audit Explorer"
+        description="Append-only security and financial event log (AUD-01/02, E-27)."
+      />
 
       <Card>
-        <CardContent className="grid grid-cols-1 gap-3 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-3 pt-4 sm:grid-cols-2 sm:pt-5 lg:grid-cols-3">
           <Input
             label="Actor"
             placeholder="Name or user ID…"

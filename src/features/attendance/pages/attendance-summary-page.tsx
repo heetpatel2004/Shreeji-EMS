@@ -4,8 +4,10 @@ import { Link } from 'react-router';
 import {
   Badge,
   Button,
+  Card,
   DataTable,
   DatePicker,
+  PageHeader,
   Select,
   Tabs,
   TabsList,
@@ -146,21 +148,28 @@ export function AttendanceSummaryPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Attendance Summary</h1>
-          <p className="text-[13px] text-text-muted">
+      <PageHeader
+        eyebrow="Attendance Analytics"
+        title="Attendance Summary"
+        description={
+          <>
             Scheduled days in range:{' '}
-            <span className="num font-semibold">{summaryQuery.data?.scheduled_days ?? '—'}</span>
-          </p>
-        </div>
-        <Link to="/attendance/daily">
-          <Button variant="primary">Daily Grid</Button>
-        </Link>
-      </div>
+            <span className="num font-semibold text-text">
+              {summaryQuery.data?.scheduled_days ?? '—'}
+            </span>
+          </>
+        }
+        actions={
+          <Link to="/attendance/daily" className="w-full sm:w-auto">
+            <Button variant="primary" className="w-full sm:w-auto">
+              Daily Grid
+            </Button>
+          </Link>
+        }
+      />
 
       <Tabs value={preset} onValueChange={(v) => handlePresetChange(v as typeof preset)}>
-        <TabsList className="flex-wrap">
+        <TabsList>
           <TabsTrigger value="day">Day</TabsTrigger>
           <TabsTrigger value="week">Week</TabsTrigger>
           <TabsTrigger value="month">Month</TabsTrigger>
@@ -170,20 +179,22 @@ export function AttendanceSummaryPage() {
         </TabsList>
       </Tabs>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <DatePicker label="From (IST)" value={startDate} onChange={setStartDate} />
-        <DatePicker label="To (IST)" value={endDate} onChange={setEndDate} />
-        <Select
-          label="Category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          placeholder="All categories"
-          options={[
-            { value: 'monthly', label: 'Monthly Salary' },
-            { value: 'daily', label: 'Daily Wage' },
-          ]}
-        />
-      </div>
+      <Card className="p-3.5 sm:p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <DatePicker label="From (IST)" value={startDate} onChange={setStartDate} />
+          <DatePicker label="To (IST)" value={endDate} onChange={setEndDate} />
+          <Select
+            label="Category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            placeholder="All categories"
+            options={[
+              { value: 'monthly', label: 'Monthly Salary' },
+              { value: 'daily', label: 'Daily Wage' },
+            ]}
+          />
+        </div>
+      </Card>
 
       <DataTable
         columns={columns}
@@ -192,6 +203,43 @@ export function AttendanceSummaryPage() {
         isLoading={summaryQuery.isLoading}
         showTotalsRow
         emptyMessage="No attendance records in this range."
+        renderMobileCard={(r) => (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <Link
+                  to={`/employees/${r.employee_id}`}
+                  className="truncate text-[14px] font-semibold text-accent hover:underline"
+                >
+                  {r.full_name}
+                </Link>
+                <div className="font-mono text-[12px] text-text-muted">{r.employee_code}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-[11px] font-medium uppercase text-text-muted">Payable</div>
+                <div className="num text-[15px] font-bold text-text">{r.payable_days} d</div>
+              </div>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5 rounded-[var(--radius-input)] bg-surface-subtle/70 p-2 text-center text-[11px]">
+              <div>
+                <div className="text-text-muted">Present</div>
+                <div className="num font-semibold text-success">{r.present_count}</div>
+              </div>
+              <div>
+                <div className="text-text-muted">Half</div>
+                <div className="num font-semibold text-warning">{r.half_day_count}</div>
+              </div>
+              <div>
+                <div className="text-text-muted">Absent</div>
+                <div className="num font-semibold text-danger">{r.absent_count}</div>
+              </div>
+              <div>
+                <div className="text-text-muted">Missing</div>
+                <div className="num font-semibold text-text">{r.missing_count}</div>
+              </div>
+            </div>
+          </div>
+        )}
       />
     </div>
   );

@@ -14,14 +14,17 @@ export interface EmptyStateProps {
 export function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
   return (
     <Card
-      className={cn('flex flex-col items-center justify-center gap-3 p-10 text-center', className)}
+      className={cn(
+        'flex flex-col items-center justify-center gap-3.5 p-6 text-center sm:p-10',
+        className,
+      )}
     >
-      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-subtle text-text-muted">
-        <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.5} />
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-accent-soft/70 text-accent shadow-[var(--shadow-control)]">
+        <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.75} />
       </div>
       <div className="flex max-w-md flex-col gap-1">
-        <h2 className="text-[16px] font-semibold text-text">{title}</h2>
-        <p className="text-[13px] text-text-muted">{description}</p>
+        <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-text">{title}</h2>
+        <p className="text-[13px] leading-relaxed text-text-muted">{description}</p>
       </div>
       {action ? <div className="mt-1">{action}</div> : null}
     </Card>

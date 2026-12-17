@@ -263,45 +263,57 @@ export function DailyAttendancePage() {
     <div className="flex flex-col gap-5 pb-20 md:pb-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Daily Attendance</h1>
-          <p className="text-[13px] text-text-muted">
+          <div className="text-[11px] font-semibold tracking-[0.06em] uppercase text-accent">
+            Daily Operations
+          </div>
+          <h1 className="text-[22px] font-bold tracking-[-0.025em] text-text sm:text-[26px]">
+            Daily Attendance
+          </h1>
+          <p className="hidden text-[13px] text-text-muted sm:block">
             Keyboard: ↑↓ move · P/A/H/U mark · Space toggle · Ctrl+S save.
+          </p>
+          <p className="text-[12px] text-text-muted sm:hidden">
+            Tap P / H / A per worker, then save your changes.
           </p>
         </div>
         <Link to="/attendance/summary">
-          <Button variant="secondary">Period Summary</Button>
+          <Button variant="secondary" className="w-full sm:w-auto">
+            Period Summary
+          </Button>
         </Link>
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <DatePicker
-          label="Work date (IST)"
-          value={workDate}
-          max={todayInBusinessTZ()}
-          onChange={(d) => {
-            setWorkDate(d);
-            setDrafts({});
-            setSearchParams({ date: d });
-          }}
-        />
-        <Select
-          label="Category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          placeholder="All categories"
-          options={[
-            { value: 'monthly', label: 'Monthly Salary' },
-            { value: 'daily', label: 'Daily Wage' },
-          ]}
-        />
-        <Input
-          label="Search employee"
-          placeholder="Name or EMP code…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      <Card className="p-3.5 sm:p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <DatePicker
+            label="Work date (IST)"
+            value={workDate}
+            max={todayInBusinessTZ()}
+            onChange={(d) => {
+              setWorkDate(d);
+              setDrafts({});
+              setSearchParams({ date: d });
+            }}
+          />
+          <Select
+            label="Category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            placeholder="All categories"
+            options={[
+              { value: 'monthly', label: 'Monthly Salary' },
+              { value: 'daily', label: 'Daily Wage' },
+            ]}
+          />
+          <Input
+            label="Search employee"
+            placeholder="Name or EMP code…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      </Card>
 
       {/* Holiday Banner */}
       {gridQuery.data && !gridQuery.data.is_scheduled ? (
@@ -339,7 +351,7 @@ export function DailyAttendancePage() {
       ) : null}
 
       {/* Sticky Progress Bar */}
-      <div className="sticky top-14 z-10 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-3">
+      <div className="sticky top-14 z-10 flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface/95 p-3.5 shadow-[var(--shadow-card)] backdrop-blur-md sm:top-15 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="num font-semibold text-text">
             {counts.marked} of {counts.total} marked
@@ -418,7 +430,7 @@ export function DailyAttendancePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center">
+                <div className="grid grid-cols-4 gap-2 sm:flex sm:items-center sm:gap-1.5">
                   {(
                     [
                       { key: 'present', label: 'P', full: 'Present' },
@@ -436,14 +448,14 @@ export function DailyAttendancePage() {
                         aria-pressed={active}
                         onClick={() => setRowStatus(row.employee_id, opt.key)}
                         className={cn(
-                          'h-12 min-w-[48px] cursor-pointer rounded-[var(--radius-input)] border px-3 text-[13px] font-semibold transition-colors sm:h-9 sm:min-w-[44px]',
+                          'h-12 min-w-[48px] cursor-pointer rounded-[var(--radius-input)] border px-3 text-[13px] font-semibold shadow-[var(--shadow-control)] transition-all duration-[var(--duration-fast)] active:translate-y-px sm:h-9 sm:min-w-[44px]',
                           active
                             ? opt.key === 'present'
                               ? 'border-success bg-success-soft text-success'
                               : opt.key === 'half_day'
                                 ? 'border-warning bg-warning-soft text-warning'
                                 : 'border-danger bg-danger-soft text-danger'
-                            : 'border-border bg-surface text-text-muted hover:bg-surface-subtle',
+                            : 'border-border bg-surface text-text-muted hover:border-[var(--border-strong)] hover:bg-surface-subtle',
                           !canWrite ? 'cursor-not-allowed opacity-60' : '',
                         )}
                       >
@@ -456,7 +468,7 @@ export function DailyAttendancePage() {
                     disabled={!canWrite}
                     aria-label={`${row.full_name} Clear`}
                     onClick={() => setRowStatus(row.employee_id, null)}
-                    className="h-12 cursor-pointer rounded-[var(--radius-input)] border border-border bg-surface px-2.5 text-[12px] text-text-muted hover:bg-surface-subtle sm:h-9"
+                    className="h-12 cursor-pointer rounded-[var(--radius-input)] border border-border bg-surface px-2.5 text-[12px] font-medium text-text-muted shadow-[var(--shadow-control)] transition-colors hover:border-[var(--border-strong)] hover:bg-surface-subtle hover:text-text active:translate-y-px sm:h-9"
                   >
                     Clear
                   </button>

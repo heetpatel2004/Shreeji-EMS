@@ -36,7 +36,7 @@ export function Select({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label htmlFor={selectId} className="text-[13px] font-medium text-text">
+        <label htmlFor={selectId} className="text-[13px] font-medium text-[var(--text-secondary)]">
           {label}
         </label>
       ) : null}
@@ -46,7 +46,7 @@ export function Select({
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
           className={cn(
-            'h-9 w-full appearance-none rounded-[var(--radius-input)] border bg-surface pr-9 pl-3 text-[14px] text-text transition-colors duration-[var(--duration-fast)] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50',
+            'h-10 sm:h-9 w-full appearance-none rounded-[var(--radius-input)] border bg-surface pr-9 pl-3 text-[14px] text-text shadow-[var(--shadow-control)] transition-colors duration-[var(--duration-fast)] hover:border-[var(--border-strong)] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50',
             error ? 'border-danger' : 'border-border',
             className,
           )}

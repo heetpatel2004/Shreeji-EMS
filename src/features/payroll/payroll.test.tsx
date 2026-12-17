@@ -201,21 +201,17 @@ describe('PayrollDetailPage workflow and date fixes', () => {
         expect(screen.getByText('24 unmarked scheduled day(s)')).toBeInTheDocument();
       });
 
-      // Pre-flight checklist list is hidden from inline page and surfaced via alert + popup dialog
+      // Pre-flight checklist list and congested workflow stepper card stay removed from inline page
       expect(screen.queryByText('Step 1: Pre-flight Checklist (E-18)')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Attendance & Rates/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Finalize & Lock/i)).not.toBeInTheDocument();
       expect(
         screen.queryByText('Rakesh Thakor (EMP-0001) missing attendance on 2026-12-05'),
       ).not.toBeInTheDocument();
       await waitFor(() => {
         expect(screen.getByText(/Pre-flight alert: 1 blocking, 0 warnings/i)).toBeInTheDocument();
       });
-
-      fireEvent.click(screen.getByRole('button', { name: /Pre-flight Details/i }));
-      expect(
-        await screen.findByText('Rakesh Thakor (EMP-0001) missing attendance on 2026-12-05'),
-      ).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Fix' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('button', { name: /Pre-flight Details/i })).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /Edit Dates/i }));
       const saveDatesBtn = await screen.findByRole('button', { name: /Save/i });
@@ -300,6 +296,124 @@ describe('PayrollDetailPage workflow and date fixes', () => {
         expect(th.className).toContain('text-center');
       }
       expect(screen.getByText('2026-12').closest('td')?.className).toContain('text-center');
+    } finally {
+      authSpy.mockRestore();
+      rpcSpy.mockRestore();
+    }
+  });
+
+  it('omits Factor column and shows colored StatusBadges in Daily Attendance Breakdown drawer', async () => {
+    vi.restoreAllMocks();
+    const authSpy = vi.spyOn(authCtx, 'useAuth').mockReturnValue({
+      status: 'authenticated',
+      user: null,
+      error: null,
+      permissions: new Set(['payroll.read', 'salary.view']),
+      hasPerm: () => true,
+      refreshProfile: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockImplementation((fn) => {
+      if (fn === 'payroll_register') {
+        return Promise.resolve({
+          period: {
+            id: 'p1',
+            label: '2026-12',
+            period_start: '2026-12-01',
+            period_end: '2026-12-31',
+            status: 'draft',
+            calendar_version: 1,
+            finalized_at: null,
+          },
+          rows: [
+            {
+              payroll_item_id: 'i1',
+              employee_id: 'e1',
+              employee_code: 'EMP-0001',
+              full_name: 'Rakeshji Thakor',
+              current_revision: 1,
+              status: 'draft',
+              category: 'monthly',
+              scheduled_days: 26,
+              payable_days: '7.00',
+              gross: '6730.77',
+              recovery: '0.00',
+              net: '6730.77',
+              paid_amount: '0.00',
+              outstanding_amount: '6730.77',
+              warnings: [],
+              blocking_issues: [],
+            },
+          ],
+          totals: {
+            gross: '6730.77',
+            recovery: '0.00',
+            net: '6730.77',
+            paid_amount: '0.00',
+            outstanding_amount: '6730.77',
+          },
+        });
+      }
+      if (fn === 'payroll_preview') {
+        return Promise.resolve({
+          id: 'i1',
+          current_revision: 1,
+          status: 'draft',
+          employee_code: 'EMP-0001',
+          full_name: 'Rakeshji Thakor',
+          category: 'monthly',
+          scheduled_days: 26,
+          payable_days: '7.00',
+          gross: '6730.77',
+          recovery: '0.00',
+          net: '6730.77',
+          calc_snapshot: {
+            rounding: 'half_up_2dp_once',
+            segments: [],
+            days: [
+              { work_date: '2026-12-01', status: 'present', factor: '1.00', is_scheduled: true },
+              { work_date: '2026-12-02', status: 'half_day', factor: '0.50', is_scheduled: true },
+              { work_date: '2026-12-03', status: 'unmarked', factor: '0.00', is_scheduled: false },
+              { work_date: '2026-12-04', status: 'absent', factor: '0.00', is_scheduled: true },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ period_id: 'p1', blocking_count: 0, warning_count: 0, issues: [] });
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/payroll/p1']}>
+            <ToastProvider>
+              <Routes>
+                <Route path="/payroll/:id" element={<PayrollDetailPage />} />
+              </Routes>
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Rakeshji Thakor')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Rakeshji Thakor'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Daily Attendance Breakdown')).toBeInTheDocument();
+      });
+
+      expect(screen.queryByRole('columnheader', { name: 'Factor' })).not.toBeInTheDocument();
+      expect(screen.getByText('Present').parentElement?.className).toContain('bg-success-soft');
+      expect(screen.getByText('Half-day').parentElement?.className).toContain('bg-warning-soft');
+      expect(screen.getByText('Absent').parentElement?.className).toContain('bg-danger-soft');
+      expect(screen.getByText('Unmarked').parentElement?.className).toContain(
+        'bg-neutral-status-soft',
+      );
     } finally {
       authSpy.mockRestore();
       rpcSpy.mockRestore();

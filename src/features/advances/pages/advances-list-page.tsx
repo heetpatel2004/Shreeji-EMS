@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import {
   Badge,
   Button,
+  Card,
   DataTable,
   DatePicker,
   Dialog,
@@ -15,6 +16,7 @@ import {
   DialogTitle,
   Input,
   KPI,
+  PageHeader,
   PermissionGate,
   Select,
   Tabs,
@@ -170,21 +172,19 @@ export function AdvancesListPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Advances</h1>
-          <p className="text-[13px] text-text-muted">
-            Only approved payments are recovered from salary.
-          </p>
-        </div>
-
-        <PermissionGate permission="advances.write">
-          <Button variant="primary" onClick={() => setNewOpen(true)}>
-            <Plus className="h-4 w-4" strokeWidth={1.5} />
-            New Advance
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        eyebrow="Loans & Salary Advances"
+        title="Advances"
+        description="Only approved payments are recovered from salary."
+        actions={
+          <PermissionGate permission="advances.write">
+            <Button variant="primary" onClick={() => setNewOpen(true)} className="w-full sm:w-auto">
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              New Advance
+            </Button>
+          </PermissionGate>
+        }
+      />
 
       <Tabs defaultValue="ledger">
         <TabsList>
@@ -193,33 +193,35 @@ export function AdvancesListPage() {
         </TabsList>
 
         <TabsContent value="ledger" className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              aria-label="Search advances"
-              placeholder="Search employee or ADV reference…"
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(1);
-              }}
-            />
-            <Select
-              aria-label="Filter status"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              placeholder="All statuses"
-              options={[
-                { value: 'requested', label: 'Requested' },
-                { value: 'approved', label: 'Approved' },
-                { value: 'disbursed', label: 'Disbursed' },
-                { value: 'rejected', label: 'Rejected' },
-                { value: 'reversed', label: 'Reversed' },
-              ]}
-            />
-          </div>
+          <Card className="p-3.5 sm:p-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                aria-label="Search advances"
+                placeholder="Search employee or ADV reference…"
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <Select
+                aria-label="Filter status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="All statuses"
+                options={[
+                  { value: 'requested', label: 'Requested' },
+                  { value: 'approved', label: 'Approved' },
+                  { value: 'disbursed', label: 'Disbursed' },
+                  { value: 'rejected', label: 'Rejected' },
+                  { value: 'reversed', label: 'Reversed' },
+                ]}
+              />
+            </div>
+          </Card>
 
           <DataTable
             columns={columns}
@@ -228,6 +230,53 @@ export function AdvancesListPage() {
             isLoading={ledgerQuery.isLoading}
             showTotalsRow
             onRowClick={(r) => void navigate(`/advances/${r.id}`)}
+            renderMobileCard={(r) => (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-[12px] font-semibold text-accent">
+                      {r.reference}
+                    </div>
+                    <div className="truncate text-[14px] font-semibold text-text">
+                      {r.full_name}{' '}
+                      <span className="font-mono text-[12px] font-normal text-text-muted">
+                        ({r.employee_code})
+                      </span>
+                    </div>
+                  </div>
+                  <Badge
+                    tone={
+                      r.status === 'disbursed'
+                        ? 'success'
+                        : r.status === 'approved'
+                          ? 'accent'
+                          : r.status === 'requested'
+                            ? 'warning'
+                            : 'danger'
+                    }
+                  >
+                    {r.status}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-3 gap-2 rounded-[var(--radius-input)] bg-surface-subtle/70 p-2 text-center text-[11px]">
+                  <div>
+                    <div className="text-text-muted">Original</div>
+                    <div className="num font-semibold text-text">{formatINR(r.amount)}</div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">Recovered</div>
+                    <div className="num font-semibold text-text">{formatINR(r.recovered)}</div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">Outstanding</div>
+                    <div className="num font-bold text-text">{formatINR(r.outstanding)}</div>
+                  </div>
+                </div>
+                <div className="text-[11px] text-text-muted">
+                  Requested: {formatDate(r.requested_on)}
+                </div>
+              </div>
+            )}
             pagination={{
               page,
               pageSize: 25,

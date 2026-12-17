@@ -93,6 +93,34 @@ describe('DataTable & PermissionGate & Input', () => {
     expect(screen.getByText('Totals')).toBeInTheDocument();
   });
 
+  it('switches DataTable to renderMobileCard below 768px without duplicating table cells', () => {
+    const matchMediaSpy = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('767px'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    vi.stubGlobal('matchMedia', matchMediaSpy);
+    try {
+      render(
+        <DataTable
+          columns={[{ key: 'name', header: 'Name', cell: (r) => r.name }]}
+          rows={[{ id: '1', name: 'Aarav' }]}
+          getRowKey={(r) => r.id}
+          renderMobileCard={(r) => <div data-testid="mob-card">Mobile: {r.name}</div>}
+        />,
+      );
+      expect(screen.getByTestId('mob-card')).toHaveTextContent('Mobile: Aarav');
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('enforces PermissionGate fallback when permission is missing', () => {
     render(
       <PermissionGate

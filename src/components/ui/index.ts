@@ -10,6 +10,7 @@ export * from './drawer';
 export * from './empty-state';
 export * from './input';
 export * from './kpi';
+export * from './page-header';
 export * from './permission-gate';
 export * from './select';
 export * from './skeleton';

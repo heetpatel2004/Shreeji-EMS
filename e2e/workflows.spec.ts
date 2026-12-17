@@ -495,11 +495,7 @@ test.describe('Full Website Interactive Workflows (Mocked Auth + RPCs)', () => {
       page.getByText('Rakesh Thakor (EMP-0001) missing attendance on 2026-12-06'),
     ).toHaveCount(0);
     await expect(page.getByText(/Pre-flight alert: 1 blocking, 0 warnings/i)).toBeVisible();
-    await page.getByRole('button', { name: /Pre-flight Details/i }).click();
-    await expect(
-      page.getByText('Rakesh Thakor (EMP-0001) missing attendance on 2026-12-06'),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Pre-flight Details/i })).toHaveCount(0);
     await page.getByRole('button', { name: /Edit Dates/i }).click();
     await page.getByRole('button', { name: /Save/i }).click();
     await expect(page.getByRole('button', { name: /Mark Reviewed/i })).toBeEnabled();
@@ -548,5 +544,35 @@ test.describe('Full Website Interactive Workflows (Mocked Auth + RPCs)', () => {
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByLabel(/Business Name/i)).toHaveValue('Shreeji Timber Mart');
+
+    // 5. Mobile viewport (375x812) slide-over drawer, card rendering, and zero horizontal overflow
+    const assertFitsMobileViewport = async () => {
+      const fits = await page.evaluate(() => {
+        const g = globalThis as unknown as {
+          innerWidth: number;
+          document: { documentElement: { scrollWidth: number } };
+        };
+        return g.document.documentElement.scrollWidth <= g.innerWidth;
+      });
+      expect(fits).toBe(true);
+    };
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await assertFitsMobileViewport();
+
+    await page.getByRole('button', { name: 'More navigation' }).click();
+    const mobDrawer = page.getByRole('dialog', { name: 'Shreeji EMS' });
+    await expect(mobDrawer).toBeVisible();
+    await mobDrawer.getByRole('link', { name: /Advances/i }).click();
+    await expect(page.getByRole('heading', { name: 'Advances' })).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.getByText('ADV-2026-00001')).toBeVisible();
+    await assertFitsMobileViewport();
+
+    await page.goto('/attendance/daily');
+    await expect(page.getByRole('heading', { name: 'Daily Attendance' })).toBeVisible();
+    await assertFitsMobileViewport();
   });
 });

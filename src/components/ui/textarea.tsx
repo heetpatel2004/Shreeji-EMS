@@ -26,7 +26,7 @@ export function Textarea({ id, label, helperText, error, className, ...props }: 
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy}
         className={cn(
-          'min-h-[84px] w-full rounded-[var(--radius-input)] border bg-surface px-3 py-2 text-[14px] text-text placeholder:text-text-muted transition-colors duration-[var(--duration-fast)] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50',
+          'min-h-[84px] w-full rounded-[var(--radius-input)] border bg-surface px-3 py-2 text-[14px] text-text shadow-[var(--shadow-control)] placeholder:text-text-muted transition-colors duration-[var(--duration-fast)] hover:border-[var(--border-strong)] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft disabled:cursor-not-allowed disabled:opacity-50',
           error ? 'border-danger' : 'border-border',
           className,
         )}

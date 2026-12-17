@@ -8,6 +8,7 @@ import {
   DataTable,
   DatePicker,
   Input,
+  PageHeader,
   PermissionGate,
   Select,
   useToast,
@@ -193,25 +194,22 @@ export function ReportsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Reports Hub</h1>
-          {/* <p className="text-[13px] text-text-muted">
-            Dataset totals reconcile with Dashboard KPIs. Exports enforce formula-injection
-            protection.
-          </p> */}
-        </div>
-
-        <PermissionGate permission="export.run">
-          <Button variant="secondary" onClick={() => void handleExportCsv()}>
-            <Download className="h-4 w-4" strokeWidth={1.5} />
-            Export CSV
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        eyebrow="Analytics & Exports"
+        title="Reports Hub"
+        description="Dataset totals reconcile with Dashboard KPIs. CSV exports enforce formula-injection protection."
+        actions={
+          <PermissionGate permission="export.run">
+            <Button variant="secondary" onClick={() => void handleExportCsv()}>
+              <Download className="h-4 w-4" strokeWidth={1.5} />
+              Export CSV
+            </Button>
+          </PermissionGate>
+        }
+      />
 
       <Card>
-        <CardContent className="grid grid-cols-1 gap-3 pt-5 sm:grid-cols-2 lg:grid-cols-5">
+        <CardContent className="grid grid-cols-1 gap-3.5 pt-4 sm:grid-cols-2 sm:pt-5 lg:grid-cols-5">
           <Select
             label="Report"
             value={reportKey}
@@ -240,39 +238,55 @@ export function ReportsPage() {
       </Card>
 
       {/* Saved Presets (E-24) */}
-      <div className="flex flex-wrap items-end gap-2">
-        {(presetsQuery.data ?? []).map((p) => (
-          <Button
-            key={p.id}
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setDateFrom(p.filters.date_from ?? dateFrom);
-              setDateTo(p.filters.date_to ?? dateTo);
-              setCategory(p.filters.category ?? '');
-              setQ(p.filters.q ?? '');
-            }}
-          >
-            {p.name}
-          </Button>
-        ))}
-        <div className="flex items-end gap-2">
-          <Input
-            aria-label="Preset name"
-            placeholder="Save current filters as…"
-            value={presetName}
-            onChange={(e) => setPresetName(e.target.value)}
-          />
-          <Button
-            variant="secondary"
-            size="md"
-            disabled={!presetName.trim()}
-            onClick={() => savePresetMutation.mutate()}
-          >
-            Save Preset
-          </Button>
+      <Card className="p-3.5 sm:p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+          {(presetsQuery.data ?? []).length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold tracking-[0.04em] uppercase text-text-muted">
+                Presets:
+              </span>
+              {(presetsQuery.data ?? []).map((p) => (
+                <Button
+                  key={p.id}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setDateFrom(p.filters.date_from ?? dateFrom);
+                    setDateTo(p.filters.date_to ?? dateTo);
+                    setCategory(p.filters.category ?? '');
+                    setQ(p.filters.q ?? '');
+                  }}
+                >
+                  {p.name}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[12px] text-text-muted">
+              Save your current filter combination as a reusable preset.
+            </span>
+          )}
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
+            <div className="w-full sm:w-56">
+              <Input
+                aria-label="Preset name"
+                placeholder="Save current filters as…"
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+              />
+            </div>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={!presetName.trim()}
+              onClick={() => savePresetMutation.mutate()}
+              className="w-full sm:w-auto"
+            >
+              Save Preset
+            </Button>
+          </div>
         </div>
-      </div>
+      </Card>
 
       <DataTable
         columns={columns}

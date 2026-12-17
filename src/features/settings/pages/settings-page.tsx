@@ -16,6 +16,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   Input,
+  PageHeader,
   Skeleton,
   Textarea,
   useToast,
@@ -103,18 +104,17 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Settings</h1>
-          <p className="text-[13px] text-text-muted">
-            Versioned business & payroll policy (v{cur?.settings_version ?? 1}, E-28).
-          </p>
-        </div>
-        <Button variant="secondary" onClick={() => setHistoryOpen(true)}>
-          <History className="h-4 w-4" strokeWidth={1.5} />
-          Version History
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow="Policy & Compliance"
+        title="Settings"
+        description={`Versioned business & payroll policy (v${cur?.settings_version ?? 1}, E-28).`}
+        actions={
+          <Button variant="secondary" onClick={() => setHistoryOpen(true)}>
+            <History className="h-4 w-4" strokeWidth={1.5} />
+            Version History
+          </Button>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2">

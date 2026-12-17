@@ -41,28 +41,31 @@ export function TopPerformersCard({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-accent" strokeWidth={1.75} />
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-badge)] border border-accent/20 bg-accent-soft text-accent">
+              <Trophy className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </span>
             <CardTitle>Employee Attendance Performance</CardTitle>
           </div>
-          <CardDescription>
+          <CardDescription className="mt-1">
             Ranked by attendance completion, payable days, and active streak ({totalRanked}{' '}
             employees evaluated)
           </CardDescription>
         </div>
 
-        <div className="inline-flex rounded-[var(--radius-input)] border border-border bg-surface-subtle p-0.5">
+        <div className="grid w-full grid-cols-2 gap-1 rounded-[var(--radius-input)] border border-border bg-surface-subtle p-1 shadow-[var(--shadow-control)] sm:inline-flex sm:w-auto">
           <Button
             type="button"
             size="sm"
             variant={view === 'top' ? 'primary' : 'ghost'}
             aria-pressed={view === 'top'}
             onClick={() => setView('top')}
+            className="w-full sm:w-auto"
           >
-            <Trophy className="h-3.5 w-3.5" strokeWidth={1.5} />
-            Top Performers ({topEmployees.length})
+            <Trophy className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+            <span className="truncate">Top Performers ({topEmployees.length})</span>
           </Button>
           <Button
             type="button"
@@ -70,9 +73,10 @@ export function TopPerformersCard({
             variant={view === 'attention' ? 'primary' : 'ghost'}
             aria-pressed={view === 'attention'}
             onClick={() => setView('attention')}
+            className="w-full sm:w-auto"
           >
-            <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.5} />
-            Needs Attention ({needsAttention.length})
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+            <span className="truncate">Needs Attention ({needsAttention.length})</span>
           </Button>
         </div>
       </CardHeader>

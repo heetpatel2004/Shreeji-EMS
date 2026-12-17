@@ -28,13 +28,13 @@ export function Input({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label htmlFor={inputId} className="text-[13px] font-medium text-text">
+        <label htmlFor={inputId} className="text-[13px] font-medium text-[var(--text-secondary)]">
           {label}
         </label>
       ) : null}
       <div
         className={cn(
-          'flex h-9 items-center gap-2 rounded-[var(--radius-input)] border bg-surface px-3 transition-colors duration-[var(--duration-fast)] focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-soft',
+          'flex h-10 sm:h-9 items-center gap-2 rounded-[var(--radius-input)] border bg-surface px-3 shadow-[var(--shadow-control)] transition-colors duration-[var(--duration-fast)] hover:border-[var(--border-strong)] focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-soft',
           error ? 'border-danger' : 'border-border',
         )}
       >

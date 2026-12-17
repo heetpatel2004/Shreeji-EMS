@@ -89,24 +89,36 @@ export function LoginPage() {
   const displayError = submitError ?? sessionError;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <div className="mb-2 inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-card)] bg-accent-soft text-accent">
-            <Lock className="h-5 w-5" strokeWidth={1.5} />
+    <div className="flex min-h-screen flex-col items-center justify-center bg-bg px-4 py-8 sm:px-6">
+      <div className="mb-6 flex items-center gap-2.5">
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-input)] bg-accent font-mono text-[13px] font-bold text-surface shadow-[var(--shadow-card)]">
+          SE
+        </span>
+        <div>
+          <div className="text-[16px] font-bold tracking-[-0.02em] text-text">Shreeji EMS</div>
+          <div className="text-[12px] font-medium text-text-muted">Workforce &amp; Payroll</div>
+        </div>
+      </div>
+
+      <Card className="w-full max-w-md border-[var(--border-strong)]/80 shadow-[var(--shadow-overlay)]">
+        <CardHeader className="p-6 pb-4 sm:p-7 sm:pb-4">
+          <div className="mb-2.5 inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-card)] border border-accent/20 bg-accent-soft text-accent shadow-[var(--shadow-control)]">
+            <Lock className="h-5 w-5" strokeWidth={1.75} />
           </div>
-          <CardTitle className="text-[20px]">Sign in to Shreeji EMS</CardTitle>
+          <CardTitle className="text-[22px] font-bold tracking-[-0.025em]">
+            Sign in to Shreeji EMS
+          </CardTitle>
           <CardDescription>
             Sign in with the User ID and password issued by your administrator. Public sign-up is
             disabled.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-6 pt-2 sm:p-7 sm:pt-2">
           <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="flex flex-col gap-4">
             {displayError ? (
               <div
                 role="alert"
-                className="rounded-[var(--radius-input)] border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger"
+                className="rounded-[var(--radius-input)] border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-[13px] font-medium text-danger"
               >
                 {displayError}
               </div>
@@ -135,7 +147,7 @@ export function LoginPage() {
               </Link>
             </div>
 
-            <Button type="submit" isLoading={isSubmitting} className="w-full">
+            <Button type="submit" size="lg" isLoading={isSubmitting} className="mt-1 w-full">
               Sign in
             </Button>
           </form>

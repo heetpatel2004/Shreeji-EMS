@@ -15,8 +15,6 @@ import { Link, useParams } from 'react-router';
 import {
   Badge,
   Button,
-  Card,
-  CardContent,
   ConfirmDialog,
   DataTable,
   DatePicker,
@@ -64,6 +62,14 @@ function mapItemStatus(s: PayrollRegisterRow['status']): StatusVariant {
   if (s === 'finalized') return 'finalized';
   if (s === 'reviewed') return 'reviewed';
   return 'draft';
+}
+
+function mapDayStatus(status: string): StatusVariant {
+  if (status === 'present') return 'present';
+  if (status === 'half_day') return 'half-day';
+  if (status === 'absent') return 'absent';
+  if (status === 'holiday') return 'holiday';
+  return 'unmarked';
 }
 
 export function PayrollDetailPage() {
@@ -125,7 +131,7 @@ export function PayrollDetailPage() {
 
     notify({
       title: `Pre-flight alert: ${blocking} blocking, ${warnings} warnings`,
-      description: 'Review blocking items in Pre-flight Details before finalizing.',
+      description: 'Resolve blocking attendance or rate issues before finalizing.',
       tone: blocking > 0 ? 'warning' : 'info',
     });
   }, [id, notify, periodStatus, preflightQuery.data]);
@@ -602,40 +608,6 @@ export function PayrollDetailPage() {
         </div>
       ) : null}
 
-      {/* Guided Period-Close Workflow (E-22) */}
-      <Card>
-        <CardContent className="flex flex-wrap items-center gap-2 pt-4 text-[12px]">
-          <Badge tone={preflightQuery.data?.blocking_count === 0 ? 'success' : 'warning'}>
-            1. Attendance & Rates {preflightQuery.data?.blocking_count === 0 ? 'Ready' : 'Blocked'}
-          </Badge>
-          {!isFinalized && preflightQuery.data ? (
-            <Button variant="ghost" size="sm" onClick={() => setPreflightOpen(true)}>
-              Pre-flight Details ({preflightQuery.data.blocking_count ?? 0} blocking
-              {(preflightQuery.data.warning_count ?? 0) > 0
-                ? `, ${preflightQuery.data.warning_count} warn`
-                : ''}
-              )
-            </Button>
-          ) : null}
-          <span className="text-text-muted">→</span>
-          <Badge tone={data.rows.length > 0 ? 'success' : 'neutral'}>
-            2. Draft ({data.rows.length})
-          </Badge>
-          <span className="text-text-muted">→</span>
-          <Badge tone={period.status === 'reviewed' || isFinalized ? 'success' : 'neutral'}>
-            3. Reviewed
-          </Badge>
-          <span className="text-text-muted">→</span>
-          <Badge tone={isFinalized ? 'success' : 'neutral'}>4. Finalize & Lock</Badge>
-          {period.period_end > todayInBusinessTZ() && !isFinalized ? (
-            <span className="ml-auto text-warning">
-              Period ends {formatDate(period.period_end)} (after today): remaining future days block
-              review until marked or dates are adjusted.
-            </span>
-          ) : null}
-        </CardContent>
-      </Card>
-
       {/* Period Locked Banner (E-22) */}
       {isFinalized ? (
         <div
@@ -850,28 +822,30 @@ export function PayrollDetailPage() {
                 </div>
 
                 <div>
-                  <h3 className="mb-2 text-[14px] font-semibold">Daily Attendance Breakdown</h3>
+                  <h3 className="mb-2 text-[14px] font-semibold text-text">
+                    Daily Attendance Breakdown
+                  </h3>
                   <div className="max-h-64 overflow-y-auto rounded-[var(--radius-badge)] border border-border">
                     <table className="w-full text-left text-[12px]">
-                      <thead className="border-b border-border bg-surface-subtle text-text-muted">
+                      <thead className="sticky top-0 z-10 border-b border-border bg-surface-subtle text-[11px] font-semibold tracking-[0.03em] uppercase text-[var(--text-secondary)]">
                         <tr>
-                          <th className="px-2.5 py-1.5">Date</th>
-                          <th className="px-2.5 py-1.5">Day Type</th>
-                          <th className="px-2.5 py-1.5">Status</th>
-                          <th className="px-2.5 py-1.5 text-right">Factor</th>
+                          <th className="px-3 py-2">Date</th>
+                          <th className="px-3 py-2">Day Type</th>
+                          <th className="px-3 py-2">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
                         {preview.calc_snapshot.days.map((d) => (
                           <tr key={d.work_date}>
-                            <td className="px-2.5 py-1.5 font-mono">{formatDate(d.work_date)}</td>
-                            <td className="px-2.5 py-1.5 text-text-muted">
+                            <td className="px-3 py-2 font-mono text-text">
+                              {formatDate(d.work_date)}
+                            </td>
+                            <td className="px-3 py-2 text-text-muted">
                               {d.is_scheduled ? 'Scheduled' : 'Off / Holiday'}
                             </td>
-                            <td className="px-2.5 py-1.5 capitalize">
-                              {d.status.replace('_', ' ')}
+                            <td className="px-3 py-2">
+                              <StatusBadge status={mapDayStatus(d.status)} />
                             </td>
-                            <td className="num px-2.5 py-1.5 text-right">{d.factor}</td>
                           </tr>
                         ))}
                       </tbody>

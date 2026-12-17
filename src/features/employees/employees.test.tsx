@@ -373,4 +373,113 @@ describe('Employees feature', () => {
       rpcSpy.mockRestore();
     }
   });
+
+  it('allows editing Pay category and Rate directly in EmployeeFormPage when permitted', async () => {
+    const authSpy = vi.spyOn(authCtx, 'useAuth').mockReturnValue({
+      status: 'authenticated',
+      user: null,
+      error: null,
+      permissions: new Set(['employees.read', 'employees.write', 'salary.view']),
+      hasPerm: (p) => ['employees.read', 'employees.write', 'salary.view'].includes(p),
+      refreshProfile: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    const rpcSpy = vi.spyOn(apiRpc, 'callApiRpc').mockImplementation((fn) => {
+      if (fn === 'employee_detail') {
+        return Promise.resolve({
+          employee: {
+            id: 'e1',
+            employee_code: 'EMP-0001',
+            full_name: 'Rakeshji Thakor',
+            phone: '9999999999',
+            email: '',
+            village: 'Sarna',
+            address: 'Sarna',
+            photo_path: null,
+            joining_date: '2026-12-01',
+            exit_date: null,
+            status: 'active',
+            created_at: '2026-12-01T00:00:00Z',
+            updated_at: '2026-12-01T00:00:00Z',
+            row_version: 2,
+          },
+          compensation: [
+            {
+              id: 'c1',
+              category: 'monthly',
+              monthly_salary: '25000.00',
+              daily_rate: null,
+              effective_from: '2026-12-02',
+              effective_to: null,
+              reason: 'Initial joining',
+            },
+          ],
+          private: null,
+        });
+      }
+      if (fn === 'update_employee') {
+        return Promise.resolve({ id: 'e1', row_version: 3 });
+      }
+      if (fn === 'set_compensation') {
+        return Promise.resolve({ id: 'c2', effective_from: '2026-12-17' });
+      }
+      return Promise.resolve(null);
+    });
+
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/employees/e1/edit']}>
+            <ToastProvider>
+              <Routes>
+                <Route path="/employees/:id/edit" element={<EmployeeFormPage />} />
+                <Route path="/employees/:id" element={<div>Employee Detail Screen</div>} />
+              </Routes>
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('25000.00')).toBeInTheDocument();
+      });
+
+      // Switch pay category from Monthly Salary to Daily Wage and update rate
+      fireEvent.change(screen.getByLabelText('Pay category'), { target: { value: 'daily' } });
+      fireEvent.change(screen.getByLabelText('Daily Wage Rate (INR)'), {
+        target: { value: '600' },
+      });
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Rate change effective from (IST)')).toBeInTheDocument();
+      });
+
+      fireEvent.change(screen.getByLabelText('Reason for rate / category change'), {
+        target: { value: 'Switched to daily wage' },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+      await waitFor(() => {
+        expect(rpcSpy).toHaveBeenCalledWith(
+          'update_employee',
+          expect.objectContaining({ p_id: 'e1', p_expected_version: 2 }),
+        );
+        expect(rpcSpy).toHaveBeenCalledWith(
+          'set_compensation',
+          expect.objectContaining({
+            p_employee_id: 'e1',
+            p_category: 'daily',
+            p_rate: 600,
+            p_reason: 'Switched to daily wage',
+          }),
+        );
+      });
+    } finally {
+      authSpy.mockRestore();
+      rpcSpy.mockRestore();
+    }
+  });
 });

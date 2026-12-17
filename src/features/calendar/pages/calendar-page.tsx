@@ -23,6 +23,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   Input,
+  PageHeader,
   PermissionGate,
   Select,
   Skeleton,
@@ -170,38 +171,37 @@ export function CalendarPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Holiday Calendar</h1>
-          <p className="text-[13px] text-text-muted">
-            Thursday is the default weekly off (D-14). All changes create a new calendar version.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            aria-label="Select month"
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="h-9 rounded-[var(--radius-input)] border border-border bg-surface px-3 font-mono text-[13px] text-text"
-          />
-          <Button variant="secondary" onClick={() => setVersionsOpen(true)}>
-            <History className="h-4 w-4" strokeWidth={1.5} />
-            Versions
-          </Button>
-          <PermissionGate permission="calendar.manage">
-            <Button variant="secondary" onClick={() => setWeeklyOffOpen(true)}>
-              Weekly Off Rule
+      <PageHeader
+        eyebrow="Schedule & Holidays"
+        title="Holiday Calendar"
+        description="Thursday is the default weekly off (D-14). All changes create a new calendar version."
+        actions={
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <input
+              aria-label="Select month"
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="h-10 flex-1 rounded-[var(--radius-input)] border border-border bg-surface px-3 font-mono text-[13px] text-text shadow-[var(--shadow-control)] sm:h-9 sm:flex-none"
+            />
+            <Button variant="secondary" onClick={() => setVersionsOpen(true)}>
+              <History className="h-4 w-4" strokeWidth={1.5} />
+              Versions
             </Button>
-            <Button variant="primary" onClick={() => setHolidayDialogOpen(true)}>
-              <Plus className="h-4 w-4" strokeWidth={1.5} />
-              Add Holiday
-            </Button>
-          </PermissionGate>
-        </div>
-      </div>
+            <PermissionGate permission="calendar.manage">
+              <Button variant="secondary" onClick={() => setWeeklyOffOpen(true)}>
+                Weekly Off Rule
+              </Button>
+              <Button variant="primary" onClick={() => setHolidayDialogOpen(true)}>
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
+                Add Holiday
+              </Button>
+            </PermissionGate>
+          </div>
+        }
+      />
 
-      <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-muted">
+      <div className="flex flex-wrap items-center gap-2.5 rounded-[var(--radius-card)] border border-border bg-surface px-3.5 py-2.5 text-[12px] text-text-muted shadow-[var(--shadow-card)]">
         <StatusBadge status="holiday" labelOverride="Weekly Off / Holiday" />
         <Badge tone="accent">Working Override</Badge>
         <Badge tone="neutral">Scheduled Working Day</Badge>
@@ -216,16 +216,19 @@ export function CalendarPage() {
               <CardTitle>Month Grid — {month}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-7 gap-1.5 text-center text-[12px] font-medium text-text-muted">
+              <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-[0.03em] text-text-muted sm:gap-1.5 sm:text-[12px]">
                 {WEEKDAY_NAMES.map((w) => (
                   <div key={w} className="py-1">
                     {w}
                   </div>
                 ))}
               </div>
-              <div className="mt-1 grid grid-cols-7 gap-1.5">
+              <div className="mt-1 grid grid-cols-7 gap-1 sm:gap-1.5">
                 {Array.from({ length: firstWeekday }).map((_, i) => (
-                  <div key={`pad-${i}`} className="h-20 rounded-[var(--radius-badge)]" />
+                  <div
+                    key={`pad-${i}`}
+                    className="min-h-[54px] rounded-[var(--radius-badge)] sm:h-20"
+                  />
                 ))}
                 {days.map((day) => {
                   const isThu = day.weekday === 4;
@@ -234,7 +237,7 @@ export function CalendarPage() {
                     <div
                       key={day.date}
                       className={cn(
-                        'flex h-20 flex-col justify-between rounded-[var(--radius-badge)] border p-2 text-[12px]',
+                        'flex min-h-[54px] flex-col justify-between rounded-[var(--radius-badge)] border p-1 text-[11px] sm:h-20 sm:p-2 sm:text-[12px]',
                         isOff
                           ? 'border-border bg-surface-subtle text-text-muted'
                           : 'border-border bg-surface text-text',

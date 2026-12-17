@@ -6,6 +6,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -18,9 +19,11 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui';
+import { useAuth } from '@/features/auth';
 import type { EmployeeDetailResponse } from '@/features/employees/types';
 import { callApiRpc } from '@/lib/api-rpc';
-import { todayInBusinessTZ } from '@/lib/dates';
+import { shiftBusinessDate, todayInBusinessTZ } from '@/lib/dates';
+import { formatDate } from '@/lib/format';
 import { getSupabaseClient } from '@/lib/supabase';
 
 const employeeFormSchema = z.object({
@@ -35,6 +38,8 @@ const employeeFormSchema = z.object({
     .string()
     .trim()
     .refine((v) => !Number.isNaN(Number(v)) && Number(v) > 0, 'Rate must be greater than 0.'),
+  effective_from: z.string().optional(),
+  comp_reason: z.string().optional(),
 });
 
 type EmployeeFormValues = z.infer<typeof employeeFormSchema>;
@@ -45,6 +50,8 @@ export function EmployeeFormPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { notify } = useToast();
+  const { hasPerm } = useAuth();
+  const canEditSalary = hasPerm('salary.view');
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -59,6 +66,8 @@ export function EmployeeFormPage() {
     register,
     handleSubmit,
     setValue,
+    setError,
+    clearErrors,
     control,
     reset,
     formState: { errors },
@@ -73,16 +82,40 @@ export function EmployeeFormPage() {
       joining_date: todayInBusinessTZ(),
       category: 'monthly',
       rate: '',
+      effective_from: todayInBusinessTZ(),
+      comp_reason: '',
     },
   });
 
   const joiningDateValue = useWatch({ control, name: 'joining_date' });
   const categoryValue = useWatch({ control, name: 'category' });
+  const rateValue = useWatch({ control, name: 'rate' });
+  const effectiveFromValue = useWatch({ control, name: 'effective_from' }) ?? todayInBusinessTZ();
+
+  const latestComp = detailQuery.data?.compensation[0];
+  const initialCompCategory = latestComp?.category ?? 'monthly';
+  const initialCompRate = latestComp?.monthly_salary ?? latestComp?.daily_rate ?? '';
+  const today = todayInBusinessTZ();
+  const minCompEffectiveDate = latestComp
+    ? shiftBusinessDate(latestComp.effective_from, 1)
+    : joiningDateValue;
+  const hasCompChanged =
+    isEdit &&
+    canEditSalary &&
+    Boolean(detailQuery.data) &&
+    (categoryValue !== initialCompCategory ||
+      !initialCompRate ||
+      (rateValue.trim() !== '' && Number(rateValue) !== Number(initialCompRate)));
 
   useEffect(() => {
     if (isEdit && detailQuery.data) {
       const emp = detailQuery.data.employee;
       const latest = detailQuery.data.compensation[0];
+      const defaultEff = latest
+        ? today > latest.effective_from
+          ? today
+          : shiftBusinessDate(latest.effective_from, 1)
+        : emp.joining_date;
       reset({
         full_name: emp.full_name,
         phone: emp.phone,
@@ -92,9 +125,11 @@ export function EmployeeFormPage() {
         joining_date: emp.joining_date,
         category: latest?.category ?? 'monthly',
         rate: latest?.monthly_salary ?? latest?.daily_rate ?? '1',
+        effective_from: defaultEff,
+        comp_reason: '',
       });
     }
-  }, [detailQuery.data, isEdit, reset]);
+  }, [detailQuery.data, isEdit, reset, today]);
 
   const saveMutation = useMutation({
     mutationFn: async (values: EmployeeFormValues) => {
@@ -115,7 +150,7 @@ export function EmployeeFormPage() {
 
       if (isEdit && id && detailQuery.data) {
         const uploadedPath = await uploadPhoto(id);
-        return callApiRpc<{ id: string }>('update_employee', {
+        const updated = await callApiRpc<{ id: string }>('update_employee', {
           p_id: id,
           p_payload: {
             full_name: values.full_name,
@@ -128,6 +163,26 @@ export function EmployeeFormPage() {
           },
           p_expected_version: detailQuery.data.employee.row_version,
         });
+
+        const latest = detailQuery.data.compensation[0];
+        const initCategory = latest?.category ?? 'monthly';
+        const initRate = latest?.monthly_salary ?? latest?.daily_rate ?? '';
+        const compModified =
+          canEditSalary &&
+          (values.category !== initCategory ||
+            !initRate ||
+            Number(values.rate) !== Number(initRate));
+
+        if (compModified) {
+          await callApiRpc('set_compensation', {
+            p_employee_id: id,
+            p_category: values.category,
+            p_rate: Number(values.rate),
+            p_effective_from: values.effective_from || today,
+            p_reason: (values.comp_reason ?? '').trim(),
+          });
+        }
+        return updated;
       }
 
       const created = await callApiRpc<{ id: string; employee_code: string; row_version: number }>(
@@ -154,11 +209,19 @@ export function EmployeeFormPage() {
       });
       void queryClient.invalidateQueries({ queryKey: ['employees'] });
       void queryClient.invalidateQueries({ queryKey: ['employee-detail', res.id] });
+      void queryClient.invalidateQueries({ queryKey: ['employee-timeline', res.id] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-register'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-periods'] });
+      void queryClient.invalidateQueries({ queryKey: ['payroll-preflight'] });
+      void queryClient.invalidateQueries({ queryKey: ['report-run'] });
       void navigate(`/employees/${res.id}`);
     },
     onError: (err) => {
+      if (isEdit && id) {
+        void queryClient.invalidateQueries({ queryKey: ['employee-detail', id] });
+      }
       notify({
         title: 'Save failed',
         description: err instanceof Error ? err.message : 'Unable to save employee.',
@@ -166,6 +229,36 @@ export function EmployeeFormPage() {
       });
     },
   });
+
+  const handleFormSubmit = (values: EmployeeFormValues) => {
+    clearErrors(['effective_from', 'comp_reason']);
+    if (hasCompChanged) {
+      const eff = (values.effective_from ?? '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(eff)) {
+        setError('effective_from', { message: 'Valid YYYY-MM-DD effective date is required.' });
+        return;
+      }
+      if (latestComp && eff <= latestComp.effective_from) {
+        setError('effective_from', {
+          message: `Must be after active segment start (${formatDate(latestComp.effective_from)}).`,
+        });
+        return;
+      }
+      if (!latestComp && eff < values.joining_date) {
+        setError('effective_from', {
+          message: `Cannot be earlier than joining date (${formatDate(values.joining_date)}).`,
+        });
+        return;
+      }
+      if (!values.comp_reason?.trim()) {
+        setError('comp_reason', {
+          message: 'Reason is required when changing category or rate.',
+        });
+        return;
+      }
+    }
+    saveMutation.mutate(values);
+  };
 
   const handlePhotoSelect = (file: File | undefined) => {
     setPhotoError(null);
@@ -198,9 +291,16 @@ export function EmployeeFormPage() {
         >
           <ArrowLeft className="h-4 w-4" /> Back
         </Link>
-        <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-text">
-          {isEdit ? 'Edit Employee' : 'New Employee'}
-        </h1>
+        <div className="mt-1 flex flex-wrap items-center gap-2.5">
+          <h1 className="text-[22px] font-bold tracking-[-0.025em] text-text sm:text-[26px]">
+            {isEdit ? 'Edit Employee' : 'New Employee'}
+          </h1>
+          {isEdit && detailQuery.data?.employee.employee_code ? (
+            <Badge tone="neutral" className="font-mono">
+              {detailQuery.data.employee.employee_code}
+            </Badge>
+          ) : null}
+        </div>
       </div>
 
       <Card className="max-w-2xl">
@@ -212,7 +312,7 @@ export function EmployeeFormPage() {
         </CardHeader>
         <CardContent>
           <form
-            onSubmit={(e) => void handleSubmit((vals) => saveMutation.mutate(vals))(e)}
+            onSubmit={(e) => void handleSubmit(handleFormSubmit)(e)}
             className="grid grid-cols-1 gap-4 sm:grid-cols-2"
           >
             <div className="sm:col-span-2">
@@ -240,7 +340,7 @@ export function EmployeeFormPage() {
 
             <Input label="Village" error={errors.village?.message} {...register('village')} />
 
-            {!isEdit ? (
+            {!isEdit || canEditSalary ? (
               <>
                 <Select
                   label="Pay category"
@@ -260,6 +360,29 @@ export function EmployeeFormPage() {
                   {...register('rate')}
                 />
               </>
+            ) : null}
+
+            {hasCompChanged ? (
+              <div className="sm:col-span-2 grid grid-cols-1 gap-3 rounded-[var(--radius-input)] border border-accent/25 bg-accent-soft/45 p-3.5 sm:grid-cols-2">
+                <DatePicker
+                  label="Rate change effective from (IST)"
+                  value={effectiveFromValue}
+                  min={minCompEffectiveDate}
+                  onChange={(d) => setValue('effective_from', d, { shouldValidate: true })}
+                  helperText={
+                    latestComp
+                      ? `Closes previous rate (${formatDate(latestComp.effective_from)}) the day before.`
+                      : undefined
+                  }
+                  error={errors.effective_from?.message}
+                />
+                <Input
+                  label="Reason for rate / category change"
+                  placeholder="e.g. Switched to daily wage"
+                  error={errors.comp_reason?.message}
+                  {...register('comp_reason')}
+                />
+              </div>
             ) : null}
 
             <div className="sm:col-span-2">

@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  PageHeader,
   PermissionGate,
   StatusBadge,
   useToast,
@@ -122,21 +123,23 @@ export function PayrollPeriodsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Payroll Periods</h1>
-          <p className="text-[13px] text-text-muted">
-            Lifecycle: Draft → Reviewed → Finalized (immutable) → Paid.
-          </p>
-        </div>
-
-        <PermissionGate permission="payroll.prepare">
-          <Button variant="primary" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" strokeWidth={1.5} />
-            New Payroll Period
-          </Button>
-        </PermissionGate>
-      </div>
+      <PageHeader
+        eyebrow="Compensation & Runs"
+        title="Payroll Periods"
+        description="Lifecycle: Draft → Reviewed → Finalized (immutable) → Paid."
+        actions={
+          <PermissionGate permission="payroll.prepare">
+            <Button
+              variant="primary"
+              onClick={() => setCreateOpen(true)}
+              className="w-full sm:w-auto"
+            >
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              New Payroll Period
+            </Button>
+          </PermissionGate>
+        }
+      />
 
       <DataTable
         columns={columns}
@@ -145,6 +148,42 @@ export function PayrollPeriodsPage() {
         isLoading={periodsQuery.isLoading}
         emptyMessage="No payroll periods yet. Create your first period to begin."
         onRowClick={(p) => void navigate(`/payroll/${p.id}`)}
+        renderMobileCard={(p) => (
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="font-mono text-[15px] font-bold text-text">{p.label}</div>
+                <div className="text-[12px] text-text-muted">
+                  {formatDate(p.period_start)} – {formatDate(p.period_end)} ·{' '}
+                  <span className="num font-medium text-text">{p.employee_count} employees</span>
+                </div>
+              </div>
+              <StatusBadge status={periodBadgeStatus(p.status)} />
+            </div>
+            {canSalary ? (
+              <div className="grid grid-cols-3 gap-2 rounded-[var(--radius-input)] bg-surface-subtle/70 p-2 text-center text-[11px]">
+                <div>
+                  <div className="text-text-muted">Gross</div>
+                  <div className="num font-semibold text-text">
+                    {p.gross_total ? formatINR(p.gross_total) : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-text-muted">Net</div>
+                  <div className="num font-bold text-text">
+                    {p.net_total ? formatINR(p.net_total) : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-text-muted">Paid</div>
+                  <div className="num font-semibold text-success">
+                    {p.paid_total ? formatINR(p.paid_total) : '—'}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
       />
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/App';
@@ -82,5 +82,24 @@ describe('AppShell authenticated behavior', () => {
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText('Filter screens')).toBeInTheDocument();
+  });
+
+  it('opens and closes the mobile navigation drawer from More and menu controls', () => {
+    renderShell(['employees.read', 'attendance.read', 'payroll.read', 'users.manage']);
+
+    const moreButton = screen.getByRole('button', { name: 'More navigation' });
+    expect(moreButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(moreButton);
+
+    const drawer = screen.getByRole('dialog', { name: 'Shreeji EMS' });
+    expect(drawer).toBeInTheDocument();
+    expect(within(drawer).getByText('HR Operator')).toBeInTheDocument();
+    expect(within(drawer).queryByText(/KPIs, Action Inbox/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close navigation menu' }));
+    expect(screen.queryByRole('dialog', { name: 'Shreeji EMS' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    expect(screen.getByRole('dialog', { name: 'Shreeji EMS' })).toBeInTheDocument();
   });
 });

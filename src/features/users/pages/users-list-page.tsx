@@ -9,6 +9,7 @@ import { z } from 'zod';
 import {
   Badge,
   Button,
+  Card,
   DataTable,
   Dialog,
   DialogContent,
@@ -18,6 +19,7 @@ import {
   DialogTitle,
   DialogTrigger,
   Input,
+  PageHeader,
   Select,
   useToast,
   type DataTableColumn,
@@ -194,158 +196,158 @@ export function UsersListPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text">Users &amp; Roles</h1>
-          <p className="text-[13px] text-text-muted">
-            Create user ID credentials, reset passwords, and manage role assignments.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Link to="/roles">
-            <Button variant="secondary">
-              <Shield className="h-4 w-4" strokeWidth={1.5} />
-              Permission Matrix
-            </Button>
-          </Link>
-
-          <Dialog
-            open={createOpen}
-            onOpenChange={(open) => {
-              setCreateOpen(open);
-              if (!open) {
-                reset({ display_name: '', login_id: '', password: '', role_name: 'hr_operator' });
-              }
-            }}
-          >
-            <DialogTrigger asChild>
-              <Button variant="primary">
-                <UserPlus className="h-4 w-4" strokeWidth={1.5} />
-                Create User
+      <PageHeader
+        eyebrow="Access Control"
+        title="Users & Roles"
+        description="Create user ID credentials, reset passwords, and manage role assignments."
+        actions={
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <Link to="/roles" className="flex-1 sm:flex-none">
+              <Button variant="secondary" className="w-full sm:w-auto">
+                <Shield className="h-4 w-4" strokeWidth={1.5} />
+                Permission Matrix
               </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create user credential</DialogTitle>
-                <DialogDescription>
-                  Assign a User ID, password, and role. The account is active immediately without
-                  email verification.
-                </DialogDescription>
-              </DialogHeader>
-              <form
-                onSubmit={(e) => void handleSubmit((vals) => createMutation.mutate(vals))(e)}
-                className="mt-4 flex flex-col gap-4"
-              >
-                <Input
-                  label="Full name"
-                  placeholder="e.g. Dhruv Patel"
-                  error={errors.display_name?.message}
-                  {...register('display_name')}
-                />
+            </Link>
 
-                <div className="flex items-end gap-2">
-                  <div className="flex-1">
-                    <Input
-                      label="User ID"
-                      placeholder="e.g. USR-0004"
-                      className="font-mono"
-                      helperText="3–40 characters (letters, numbers, ., _, or -)."
-                      error={errors.login_id?.message}
-                      {...register('login_id')}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="mb-0.5 shrink-0"
-                    onClick={() => {
-                      if (nextIdQuery.data) {
-                        setValue('login_id', nextIdQuery.data, { shouldValidate: true });
-                      }
-                    }}
-                  >
-                    Auto ID
-                  </Button>
-                </div>
+            <Dialog
+              open={createOpen}
+              onOpenChange={(open) => {
+                setCreateOpen(open);
+                if (!open) {
+                  reset({ display_name: '', login_id: '', password: '', role_name: 'hr_operator' });
+                }
+              }}
+            >
+              <DialogTrigger asChild>
+                <Button variant="primary" className="flex-1 sm:flex-none">
+                  <UserPlus className="h-4 w-4" strokeWidth={1.5} />
+                  Create User
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create user credential</DialogTitle>
+                  <DialogDescription>
+                    Assign a User ID, password, and role. The account is active immediately without
+                    email verification.
+                  </DialogDescription>
+                </DialogHeader>
+                <form
+                  onSubmit={(e) => void handleSubmit((vals) => createMutation.mutate(vals))(e)}
+                  className="mt-4 flex flex-col gap-4"
+                >
+                  <Input
+                    label="Full name"
+                    placeholder="e.g. Dhruv Patel"
+                    error={errors.display_name?.message}
+                    {...register('display_name')}
+                  />
 
-                <div className="flex flex-col gap-1.5">
                   <div className="flex items-end gap-2">
                     <div className="flex-1">
                       <Input
-                        label="Password"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        helperText="Minimum 8 characters."
-                        error={errors.password?.message}
-                        {...register('password')}
+                        label="User ID"
+                        placeholder="e.g. USR-0004"
+                        className="font-mono"
+                        helperText="3–40 characters (letters, numbers, ., _, or -)."
+                        error={errors.login_id?.message}
+                        {...register('login_id')}
                       />
                     </div>
                     <Button
                       type="button"
                       variant="secondary"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                       className="mb-0.5 shrink-0"
-                      onClick={() => setShowPassword((prev) => !prev)}
+                      onClick={() => {
+                        if (nextIdQuery.data) {
+                          setValue('login_id', nextIdQuery.data, { shouldValidate: true });
+                        }
+                      }}
                     >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" strokeWidth={1.5} />
-                      ) : (
-                        <Eye className="h-4 w-4" strokeWidth={1.5} />
-                      )}
+                      Auto ID
                     </Button>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-end gap-2">
+                      <div className="flex-1">
+                        <Input
+                          label="Password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          helperText="Minimum 8 characters."
+                          error={errors.password?.message}
+                          {...register('password')}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="mb-0.5 shrink-0"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                        ) : (
+                          <Eye className="h-4 w-4" strokeWidth={1.5} />
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="mb-0.5 shrink-0"
+                        onClick={() =>
+                          setValue('password', generateReadablePassword(), { shouldValidate: true })
+                        }
+                      >
+                        <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
+                        Generate
+                      </Button>
+                    </div>
+                  </div>
+
+                  <Select
+                    label="Role"
+                    error={errors.role_name?.message}
+                    options={[
+                      { value: 'hr_operator', label: 'HR / Attendance Operator' },
+                      { value: 'payroll_approver', label: 'Payroll Approver' },
+                      { value: 'viewer_auditor', label: 'Viewer / Auditor' },
+                      { value: 'owner', label: 'Owner / Admin' },
+                    ]}
+                    {...register('role_name')}
+                  />
+                  <DialogFooter>
                     <Button
                       type="button"
                       variant="secondary"
-                      className="mb-0.5 shrink-0"
-                      onClick={() =>
-                        setValue('password', generateReadablePassword(), { shouldValidate: true })
-                      }
+                      onClick={() => setCreateOpen(false)}
+                      disabled={createMutation.isPending}
                     >
-                      <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
-                      Generate
+                      Cancel
                     </Button>
-                  </div>
-                </div>
+                    <Button type="submit" isLoading={createMutation.isPending}>
+                      Create Credential
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          </div>
+        }
+      />
 
-                <Select
-                  label="Role"
-                  error={errors.role_name?.message}
-                  options={[
-                    { value: 'hr_operator', label: 'HR / Attendance Operator' },
-                    { value: 'payroll_approver', label: 'Payroll Approver' },
-                    { value: 'viewer_auditor', label: 'Viewer / Auditor' },
-                    { value: 'owner', label: 'Owner / Admin' },
-                  ]}
-                  {...register('role_name')}
-                />
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setCreateOpen(false)}
-                    disabled={createMutation.isPending}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" isLoading={createMutation.isPending}>
-                    Create Credential
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+      <Card className="p-3.5 sm:p-4">
+        <div className="max-w-sm">
+          <Input
+            aria-label="Search users"
+            placeholder="Search by name, User ID, or role…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
-      </div>
-
-      <div className="max-w-sm">
-        <Input
-          aria-label="Search users"
-          placeholder="Search by name, User ID, or role…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      </Card>
 
       <DataTable
         columns={columns}
@@ -354,6 +356,37 @@ export function UsersListPage() {
         isLoading={usersQuery.isLoading}
         emptyMessage="No users match your search."
         onRowClick={(u) => void navigate(`/users/${u.id}`)}
+        renderMobileCard={(u) => (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate text-[14px] font-semibold text-text">{u.display_name}</div>
+                <div className="truncate font-mono text-[12px] text-text-muted">
+                  {u.login_id}
+                  {u.email ? ` · ${u.email}` : ''}
+                </div>
+              </div>
+              <Badge tone={u.is_active ? 'success' : 'danger'}>
+                {u.is_active ? 'Active' : 'Inactive'}
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px]">
+              <Badge tone="accent">{u.role_display_name}</Badge>
+              <span className="text-text-muted">
+                Last login:{' '}
+                <strong className="font-medium text-text">
+                  {u.last_login_at
+                    ? formatInTimeZone(
+                        new Date(u.last_login_at),
+                        BUSINESS_TIMEZONE,
+                        'dd MMM yyyy, HH:mm',
+                      )
+                    : 'Never'}
+                </strong>
+              </span>
+            </div>
+          </div>
+        )}
       />
 
       <Dialog
